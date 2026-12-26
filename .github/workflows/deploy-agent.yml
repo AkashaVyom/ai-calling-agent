@@ -1,0 +1,68 @@
+name: Deploy AI agent
+
+# Start it by hand: Actions > Deploy AI agent > Run workflow
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy-agent
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LIVEKIT_URL: ${{ secrets.LIVEKIT_URL }}
+      LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+      LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+      GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+      AGENT_SHARED_SECRET: ${{ secrets.AGENT_SHARED_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that every secret is set
+        id: check
+        run: |
+          missing=0
+          for name in LIVEKIT_URL LIVEKIT_API_KEY LIVEKIT_API_SECRET GOOGLE_API_KEY AGENT_SHARED_SECRET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The secret $name is missing in GitHub settings."
+              missing=1
+            fi
+          done
+          case "$AGENT_SHARED_SECRET$GOOGLE_API_KEY" in
+            *,*) echo "::error::AGENT_SHARED_SECRET and GOOGLE_API_KEY cannot contain a comma."; missing=1 ;;
+          esac
+          [ "$missing" = 0 ]
+          # The first run creates the agent. Later runs update it.
+          if [ -f agent/livekit.toml ]; then echo "operation=deploy"; else echo "operation=create"; fi >> "$GITHUB_OUTPUT"
+
+      - name: Send the agent to LiveKit Cloud
+        uses: livekit/deploy-action@v2.19.0
+        env:
+          SECRET_LIST: GOOGLE_API_KEY=${{ secrets.GOOGLE_API_KEY }},AGENT_SHARED_SECRET=${{ secrets.AGENT_SHARED_SECRET }},SERVER_URL=https://ai-calling-agent-391o.onrender.com,GEMINI_LIVE_MODEL=gemini-live-1,GEMINI_THINKING_LEVEL=low
+        with:
+          OPERATION: ${{ steps.check.outputs.operation }}
+          WORKING_DIRECTORY: agent
+          REGION: ap-south # Mumbai
+
+      - name: Remember the new agent
+        if: steps.check.outputs.operation == 'create'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add agent/livekit.toml
+          git commit -m "Remember the LiveKit agent [skip ci]"
+          git push
+
+      # Only information: on the free plan a healthy agent may already be asleep.
+      - name: Check that the agent is running
+        continue-on-error: true
+        uses: livekit/deploy-action@v2.19.0
+        with:
+          OPERATION: status-retry
+          WORKING_DIRECTORY: agent
+          TIMEOUT: 5m
