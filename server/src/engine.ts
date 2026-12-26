@@ -348,7 +348,7 @@ export class CallEngine {
       this.live.toUser(person.id, 'staff:notice', { text: 'You missed 3 calls in a row, so you are offline now. Switch to Online when you are back.' });
       if (this.live.isStaffConnected(person.id)) continue;
       for (const device of person.devices) {
-        await this.outside.push(device, { type: 'offline', title: 'You are offline now', body: 'You missed 3 calls in a row. Open Nirva to go online again.' }).catch(() => {});
+        await this.outside.push(device, { type: 'offline', title: 'You are offline now', body: 'You missed 3 calls in a row. Open Dhwani to go online again.' }).catch(() => {});
       }
     }
   }

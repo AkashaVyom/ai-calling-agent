@@ -30,7 +30,7 @@ ${MARK}
 /** Our mark on every email, like the band on the PDF. */
 const MARK = `<tr><td style="padding:18px 28px;background:#080b12;border-radius:0 0 12px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td width="52"><img src="${webAddress}/icon-192.png" width="42" height="42" alt="" style="display:block;border:0"></td>
-<td style="color:#ffffff;font-size:18px;font-weight:bold;line-height:1.3">Nirva<br><span style="color:#a9b6c9;font-size:13px;font-weight:normal">by AkashaVyom Labs</span></td>
+<td style="color:#ffffff;font-size:18px;font-weight:bold;line-height:1.3">Dhwani<br><span style="color:#a9b6c9;font-size:13px;font-weight:normal">by AkashaVyom Labs</span></td>
 </tr><tr><td colspan="2" style="padding-top:12px;color:#ffffff;font-size:14px;line-height:1.5">Do you have a shop? Our AI answers your calls too.<br><a href="${config.BRAND_PHONE ? `tel:${config.BRAND_PHONE.replace(/[^\d+]/g, '')}` : `https://${BRAND_SITE}`}" style="color:#7db4ff;font-weight:bold;text-decoration:none">${config.BRAND_PHONE ? `Call ${config.BRAND_PHONE}` : BRAND_SITE}</a></td>
 </tr></table></td></tr>`;
 
@@ -83,7 +83,7 @@ export class Alerts {
       rows.push({ ...common, key: `${alert.key}:telegram`, channel: 'telegram', sendTo: shop.telegramChatId, body: `${alert.telegram}\n${link(alert.path)}` });
     }
     if (this.outside.emailOn && alert.to !== 'telegram') {
-      const html = emailPage(escapeHtml(alert.subject), `${alert.html}${button(link(alert.path), 'Open Nirva')}`, `You get this because your address is in the alert settings of ${escapeHtml(shop.name)} in Nirva.`);
+      const html = emailPage(escapeHtml(alert.subject), `${alert.html}${button(link(alert.path), 'Open Dhwani')}`, `You get this because your address is in the alert settings of ${escapeHtml(shop.name)} in Dhwani.`);
       for (const to of this.emails(shop)) rows.push({ ...common, key: `${alert.key}:${to}`, channel: 'email', sendTo: to, subject: alert.subject, body: html });
     }
     if (rows.length === 0) return;
@@ -140,7 +140,7 @@ export class Alerts {
       key: `${bulk ? 'bulk' : 'order'}:${order.id}`, path: '/app/requests',
       telegram: `${title} at ${order.shop.name}\n${formatRupees(order.totalInr ?? 0)}, ${count} ${count === 1 ? 'piece' : 'pieces'}. Taken by ${by}.\n${next}`,
       subject: `${title}, ${formatRupees(order.totalInr ?? 0)}`,
-      html: `<p style="margin:0">Order ${order.orderNo} from ${escapeHtml(order.name)}, taken by ${escapeHtml(by)}. ${next} The phone number is in Nirva.</p>${itemsTable(order.items, order.totalInr)}`,
+      html: `<p style="margin:0">Order ${order.orderNo} from ${escapeHtml(order.name)}, taken by ${escapeHtml(by)}. ${next} The phone number is in Dhwani.</p>${itemsTable(order.items, order.totalInr)}`,
     });
   }
 
@@ -191,7 +191,7 @@ export class Alerts {
     await this.tellShop(request.shop, {
       key: `message:${request.id}`, path: '/app/requests',
       telegram: `New message at ${request.shop.name}. The customer is waiting for a call back.`,
-      subject: 'New message from a customer', html: `<p style="margin:0">${escapeHtml(request.name)} left a message and is waiting for a call back. The phone number is in Nirva.</p><p style="margin:14px 0 0;padding:12px 16px;background:#f8fafc;border-left:3px solid #2563eb">${escapeHtml(request.message ?? '')}</p>`,
+      subject: 'New message from a customer', html: `<p style="margin:0">${escapeHtml(request.name)} left a message and is waiting for a call back. The phone number is in Dhwani.</p><p style="margin:14px 0 0;padding:12px 16px;background:#f8fafc;border-left:3px solid #2563eb">${escapeHtml(request.message ?? '')}</p>`,
     });
   }
 
@@ -202,7 +202,7 @@ export class Alerts {
     await this.tellShop(ticket.shop, {
       key: `ticket:${ticket.id}`, path: '/app/tickets',
       telegram: `New ticket ${ticket.number} at ${ticket.shop.name}. A customer needs help.`,
-      subject: `New ticket ${ticket.number}`, html: `<p style="margin:0">${escapeHtml(ticket.name)} needs help. The phone number is in Nirva.</p><p style="margin:14px 0 0;padding:12px 16px;background:#f8fafc;border-left:3px solid #8757d9">${escapeHtml(ticket.problem)}</p>`,
+      subject: `New ticket ${ticket.number}`, html: `<p style="margin:0">${escapeHtml(ticket.name)} needs help. The phone number is in Dhwani.</p><p style="margin:14px 0 0;padding:12px 16px;background:#f8fafc;border-left:3px solid #8757d9">${escapeHtml(ticket.problem)}</p>`,
     });
   }
 

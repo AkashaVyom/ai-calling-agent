@@ -13,13 +13,13 @@ import { ImportDialog, type FileKind } from './ImportDialog';
 import { StockDialog } from './StockDialog';
 
 const PRODUCT_FILE: FileKind<ProductRow> = {
-  title: 'Add products from Excel', what: 'products', path: '/shop/products/import', sample: SAMPLE_CSV, sampleName: 'nirva-products-sample.csv', read: readProducts,
+  title: 'Add products from Excel', what: 'products', path: '/shop/products/import', sample: SAMPLE_CSV, sampleName: 'dhwani-products-sample.csv', read: readProducts,
   help: 'Name and Price are a must. Category, Other names, Details and Stock are optional. Stock can be a number, or Yes or No.',
   note: 'If a product with the same name is already there, it is updated.',
   columns: [['Name', (r) => r.name], ['Price', (r) => formatRupees(r.priceInr)], ['Category', (r) => r.category], ['Stock', (r) => r.stock ?? (r.inStock ? 'Yes' : 'No')]],
 };
 const ANSWER_FILE: FileKind<AnswerRow> = {
-  title: 'Add answers from Excel', what: 'answers', path: '/shop/answers/import', batch: 500, sample: SAMPLE_ANSWERS, sampleName: 'nirva-answers-sample.csv', read: readAnswers,
+  title: 'Add answers from Excel', what: 'answers', path: '/shop/answers/import', batch: 500, sample: SAMPLE_ANSWERS, sampleName: 'dhwani-answers-sample.csv', read: readAnswers,
   help: 'Question and Answer are a must. Other words is optional.', note: 'If the same question is already there, its answer is updated.',
   columns: [['Question', (r) => r.question], ['Answer', (r) => r.answer]],
 };

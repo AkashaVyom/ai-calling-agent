@@ -1,7 +1,7 @@
 import { Bot, Languages, PackageSearch, Phone, ShoppingBag, UsersRound, type LucideIcon } from 'lucide-react';
 import logo from '../assets/logo.svg';
 
-/** The planet from the AkashaVyom Labs home page, the same as in Titan. What Nirva does goes around it. */
+/** The planet from the AkashaVyom Labs home page, the same as in Titan. What Dhwani does goes around it. */
 const STARS = Array.from({ length: 90 }, (_, i) => ({ x: (i * 97.3 + 31) % 720, y: (i * 61.7 + 17) % 480, r: i % 7 === 0 ? 1.1 : 0.6, o: 0.25 + ((i * 37) % 60) / 100 }));
 const DOTS = [[148, 330, 25], [585, 158, 20], [548, 336, 20], [292, 392, 15]] as const;
 const SPOTS: Array<[x: number, y: number, icon: LucideIcon, name: string, color: string]> = [

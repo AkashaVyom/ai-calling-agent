@@ -9,7 +9,7 @@ import { useLive, useShopChanges } from '../staff/StaffLive';
 import { ImportDialog, type FileKind } from './ImportDialog';
 
 const OFFER_FILE: FileKind<OfferRow> = {
-  title: 'Add offers from Excel', what: 'offers', path: '/shop/offers/import', sample: SAMPLE_OFFERS, sampleName: 'nirva-offers-sample.csv', read: readOffers,
+  title: 'Add offers from Excel', what: 'offers', path: '/shop/offers/import', sample: SAMPLE_OFFERS, sampleName: 'dhwani-offers-sample.csv', read: readOffers,
   help: 'Product, From and Until are a must, and either Offer price or Discount. The product name must be the same as in Products.', note: 'The same offer is never added twice.',
   columns: [['Product', (r) => r.product], ['Offer', (r) => (r.offer.type === 'FIXED_PRICE' ? formatRupees(r.offer.value) : `${r.offer.value}% off`)], ['From quantity', (r) => r.offer.minQty], ['Days', (r) => `${formatDay(r.offer.from)} to ${formatDay(r.offer.until)}`]],
 };

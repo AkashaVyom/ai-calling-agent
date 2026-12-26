@@ -39,7 +39,7 @@ Use made-up names, numbers and orders. "Tested" means it passed in automatic tes
 | 33 | Staff order with a customer email, after the call ended | The customer gets a message with a link and confirms there | Tested without Brevo: **You** |
 | 34 | Product page: open a product's call link and call | Staff and the AI know the product | Tested, voice: **You** |
 | 35 | Join a running AI call | The AI says one short goodbye and leaves. You both hear each other | Tested, voice: **You** |
-| 36 | Turn on notifications on an Android phone, close Nirva, stay Online, then call | The phone rings and opens the call | **You** |
+| 36 | Turn on notifications on an Android phone, close Dhwani, stay Online, then call | The phone rings and opens the call | **You** |
 | 37 | The same on an iPhone, after Add to Home Screen | The phone shows the notification | **You** |
 | 38 | Turn off the internet of the staff phone during a call | Another person rings, then the AI | Tested, voice: **You** |
 | 39 | Punch in inside the shop, and from another street | Allowed inside, refused outside | Tested with set positions: **You** |

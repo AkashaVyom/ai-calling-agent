@@ -35,7 +35,7 @@ export function StockDialog({ product, isAdmin, onClose, onSaved }: { product: P
     <Dialog title={product.name} onClose={onClose}>
       {counted
         ? <dl className="figures three"><div><dt>In the shop</dt><dd>{now.stock}</dd></div><div><dt>Kept for orders</dt><dd>{now.held}</dd></div><div><dt>Free to sell</dt><dd>{now.stock! - now.held}</dd></div></dl>
-        : <p>This product is not counted yet. Count it once, and Nirva keeps the number right: confirmed orders keep their pieces, and nobody can sell the last one twice.</p>}
+        : <p>This product is not counted yet. Count it once, and Dhwani keeps the number right: confirmed orders keep their pieces, and nobody can sell the last one twice.</p>}
       <Form action={counted ? 'Save change' : 'Start counting'} busyText="Saving" onSubmit={save}>
         <div className="two">
           {counted && <Field label="What happened?">{(p) => <select {...p} value={reason} onChange={(e) => setReason(e.target.value as typeof reason)}>{REASONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>}</Field>}

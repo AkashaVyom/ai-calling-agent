@@ -1,7 +1,7 @@
 import { serverUrl } from './api';
 
 /*
- * Nirva's own tunes. They are original melodies, played by the code below, so there are no music files
+ * Dhwani's own tunes. They are original melodies, played by the code below, so there are no music files
  * and no copyright questions. A shop can also upload its own music.
  */
 
