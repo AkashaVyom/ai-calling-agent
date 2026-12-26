@@ -1,10 +1,11 @@
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { Confirm, Dialog, Empty, Field, Form, Loading } from '../components/ui';
-import { api, type Answer, type Product } from '../lib/api';
+import { Confirm, Dialog, Empty, ErrorNote, Field, Form, Loading } from '../components/ui';
+import { api, messageOf, type Answer, type Product } from '../lib/api';
 import { formatRupees } from '../lib/format';
 import { useData, useTitle } from '../lib/hooks';
 import { useLive } from '../staff/StaffLive';
+import { ImportDialog } from './ImportDialog';
 
 const matches = (search: string, ...texts: string[]) => texts.join(' ').toLowerCase().includes(search.trim().toLowerCase());
 
@@ -20,16 +21,34 @@ function UseSwitch({ checked, onChange }: { checked: boolean; onChange: (value: 
   return <label className="check"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /><span>The AI may tell customers about this</span></label>;
 }
 
-const NEW_PRODUCT = { name: '', aliases: '', category: '', priceInr: '', description: '', isActive: true };
+const NEW_PRODUCT = { name: '', aliases: '', category: '', priceInr: '', description: '', isActive: true, inStock: true };
 
 export function ProductsPage() {
   useTitle('Products');
   const isAdmin = useLive().user.role === 'ADMIN';
-  const { data, error, reload } = useData<{ products: Product[] }>('/shop/products');
+  const { data, error, reload, setData } = useData<{ products: Product[] }>('/shop/products');
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<(Omit<Product, 'id' | 'priceInr'> & { id?: string; priceInr: string }) | null>(null);
   const [deleting, setDeleting] = useState<Product | null>(null);
-  const add = isAdmin && <button className="btn primary" onClick={() => setEditing(NEW_PRODUCT)}><Plus size={18} />Add product</button>;
+  const [importing, setImporting] = useState(false);
+  const [stockError, setStockError] = useState<string | null>(null);
+  const add = isAdmin && (
+    <div className="row">
+      <button className="btn" onClick={() => setImporting(true)}><FileSpreadsheet size={18} strokeWidth={1.7} />Add from Excel</button>
+      <button className="btn primary" onClick={() => setEditing(NEW_PRODUCT)}><Plus size={18} />Add product</button>
+    </div>
+  );
+  const changeStock = async (product: Product) => {
+    const show = (inStock: boolean) => setData((old) => old && { products: old.products.map((p) => (p.id === product.id ? { ...p, inStock } : p)) });
+    setStockError(null);
+    show(!product.inStock);
+    try {
+      await api('PATCH', `/shop/products/${product.id}/stock`, { body: { inStock: !product.inStock } });
+    } catch (err) {
+      show(product.inStock);
+      setStockError(messageOf(err));
+    }
+  };
   const shown = data?.products.filter((p) => matches(search, p.name, p.aliases, p.category)) ?? [];
   const save = async () => {
     const { id, ...body } = editing!;
@@ -39,12 +58,13 @@ export function ProductsPage() {
   };
   return (
     <>
-      <div className="page-head"><div><h1>Products</h1><p>The AI tells customers only these products and prices.</p></div>{data && data.products.length > 0 && add}</div>
+      <div className="page-head"><div><h1>Products</h1><p>The AI tells customers only these products, prices and stock. Tap the stock button when something runs out.</p></div>{data && data.products.length > 0 && add}</div>
       {!data ? <Loading error={error} retry={() => void reload()} />
         : data.products.length === 0 ? <Empty title="No products yet" action={add}>{isAdmin ? 'Add your first product, so the AI can answer price questions.' : 'Your shop admin can add products.'}</Empty>
         : (
           <>
             <input className="input" type="search" placeholder="Search products" aria-label="Search products" value={search} onChange={(e) => setSearch(e.target.value)} style={{ marginBottom: 16 }} />
+            <ErrorNote>{stockError}</ErrorNote>
             <ul className="list">
               {shown.map((p) => (
                 <li key={p.id} className={`item product ${p.isActive ? '' : 'off'}`}>
@@ -54,6 +74,7 @@ export function ProductsPage() {
                     {p.aliases && <p className="item-text">Also called: {p.aliases}</p>}
                   </div>
                   <strong className="num" style={{ whiteSpace: 'nowrap' }}>{formatRupees(p.priceInr)}</strong>
+                  <button className={`stock ${p.inStock ? 'yes' : 'no'}`} role="switch" aria-checked={p.inStock} aria-label={`${p.name} in stock`} onClick={() => void changeStock(p)}>{p.inStock ? 'In stock' : 'Out of stock'}</button>
                   {isAdmin && <Actions name={p.name} onEdit={() => setEditing({ ...p, priceInr: String(p.priceInr) })} onDelete={() => setDeleting(p)} />}
                 </li>
               ))}
@@ -76,6 +97,7 @@ export function ProductsPage() {
           </Form>
         </Dialog>
       )}
+      {importing && <ImportDialog onClose={() => setImporting(false)} onDone={reload} />}
       {deleting && <Confirm title="Delete this product?" action="Delete product" onClose={() => setDeleting(null)} onConfirm={async () => { await api('DELETE', `/shop/products/${deleting.id}`); setDeleting(null); await reload(); }}>{deleting.name} will be removed, and the AI will stop mentioning it.</Confirm>}
     </>
   );

@@ -62,6 +62,9 @@ class ServerClient:
     async def search(self, query: str, original: str) -> dict[str, Any]:
         return await self._send("POST", "/search", {"query": query[:200], "original": original[:300]})
 
+    async def check_order(self, items: list[dict[str, Any]]) -> dict[str, Any]:
+        return await self._send("POST", "/check-order", {"items": items})
+
     async def save_order(self, **order: Any) -> dict[str, Any]:
         return await self._send("POST", "/order", order)
 

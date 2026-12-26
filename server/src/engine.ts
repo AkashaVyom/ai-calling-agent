@@ -40,6 +40,8 @@ export interface CallView {
   step: number;
   reason: string | null;
   offerForm: boolean;
+  /** The customer is told while it happens, too. */
+  recorded: boolean;
   answeredAt: string | null;
   endsAt: string | null;
   /** The page compares this with its own clock, so a wrong phone clock does not matter. */
@@ -50,7 +52,7 @@ const OPEN = ['RINGING', 'ANSWERED', 'AI_ACTIVE'] as const;
 export const isOpen = (call: Pick<Call, 'status'>): boolean => (OPEN as readonly string[]).includes(call.status);
 
 export function viewOf(
-  call: Pick<Call, 'id' | 'status' | 'handledByAi' | 'endReason' | 'answeredAt' | 'maxEndsAt'>
+  call: Pick<Call, 'id' | 'status' | 'handledByAi' | 'endReason' | 'answeredAt' | 'maxEndsAt' | 'recordingAllowed'>
 ): CallView {
   const phase =
     call.status === 'RINGING' ? 'ringing'
@@ -63,6 +65,7 @@ export function viewOf(
     step: { ringing: 1, 'ai-joining': 2, ai: 3, staff: 3, ended: 4 }[phase],
     reason: phase === 'ended' ? call.endReason : null,
     offerForm: phase === 'ended' && OFFER_FORM.has(call.endReason ?? ''),
+    recorded: phase === 'staff' && call.recordingAllowed,
     answeredAt: call.answeredAt?.toISOString() ?? null,
     endsAt: call.maxEndsAt?.toISOString() ?? null,
     now: new Date().toISOString(),
@@ -197,7 +200,7 @@ export class CallEngine {
     return { free: connected.filter((u) => u.answeredCalls.length === 0).map((u) => u.id), connected: connected.length };
   }
 
-  async start(params: { slug: string; customerName?: string }) {
+  async start(params: { slug: string; customerName?: string; sawRecordingNotice?: boolean }) {
     const shop = await withDbRetry(() => this.db.shop.findUnique({ where: { slug: params.slug } }));
     if (!shop) throw new AppError(404, 'We could not find this shop.');
     if (shop.status !== 'ACTIVE') throw new AppError(403, 'Calls to this shop are paused right now.');
@@ -224,6 +227,7 @@ export class CallEngine {
           targetStaffIds: free,
           ringEndsAt: new Date(now + (free.length > 0 ? shop.ringSeconds * 1000 : 0)),
           maxDurationSec: this.timings.maxDurationSec,
+          recordingAllowed: shop.recordCalls && params.sawRecordingNotice === true,
         },
       })
     );
@@ -300,7 +304,7 @@ export class CallEngine {
     );
     if (!call) throw new AppError(409, 'This call has ended.');
     const access = await this.media.createToken({ roomName: call.roomName, identity: staffIdentity(user.id), name: user.name });
-    return { callId, customerName: call.customerName, answeredAt: call.answeredAt, endsAt: call.maxEndsAt, ...access };
+    return { callId, customerName: call.customerName, answeredAt: call.answeredAt, endsAt: call.maxEndsAt, record: call.recordingAllowed, ...access };
   }
 
   async decline(user: CurrentUser, callId: string): Promise<void> {

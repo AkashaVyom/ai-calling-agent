@@ -180,19 +180,72 @@ test('AI stops in the middle: the call ends honestly and the form opens', async 
   assert.deepEqual(saved.map((r) => [r.type, r.phone, r.message]), [['CALLBACK', '9000000000', 'Call me after 5']]);
 });
 
-test('AI saves messages and orders, and a corrected order replaces the first one', async () => {
+test('AI order: prices and total from the database, one order per call, corrections replace it', async () => {
+  await prisma.product.createMany({
+    data: [
+      { shopId: shops.alpha.id, name: 'Compact Study Desk', category: 'Office', priceInr: 7500, description: '' },
+      { shopId: shops.alpha.id, name: '5-Tier Bookshelf', category: 'Storage', priceInr: 9200, description: '' },
+      { shopId: shops.alpha.id, name: 'Solid Wood Shoe Rack', category: 'Storage', priceInr: 5400, description: '' },
+      { shopId: shops.alpha.id, name: 'TV Unit', category: 'Living Room', priceInr: 14500, description: '', inStock: false },
+    ],
+  });
   const c = await aiCall();
   const post = (path: string, body: unknown) => s.api('POST', `/api/agent/${c.id}/${path}`, { agent: c.id, body });
+  const items = [{ product: 'Compact Study Desk', quantity: 3 }, { product: 'bookshelf', quantity: 1 }, { product: 'shoe racks', quantity: 1 }];
+  const checked = await post('check-order', { items });
+  assert.equal(checked.data.totalInr, 37100);
+  assert.deepEqual(checked.data.items.map((i: { lineTotalInr: number }) => i.lineTotalInr), [22500, 9200, 5400]);
+  assert.equal(await prisma.request.count(), 0, 'checking saves nothing');
+
+  assert.match((await post('check-order', { items: [{ product: 'tv unit', quantity: 1 }] })).data.problem, /Out of stock now: TV Unit/);
+  assert.match((await post('check-order', { items: [{ product: 'granite slab', quantity: 1 }] })).data.problem, /does not list: granite slab/);
+
   const who = { name: 'Test Customer', phone: '౯౦౦౦౦౦౦౦౦౦' };
-  assert.equal((await post('order', { ...who, item: 'Teak Sofa', quantity: 1 })).status, 200);
-  assert.equal((await post('order', { ...who, item: 'teak  sofa', quantity: 2 })).status, 200);
-  assert.equal((await post('message', { ...who, id: 'm1', message: 'Is walnut possible?' })).status, 200);
-  assert.equal((await post('message', { ...who, id: 'm1', message: 'Is walnut possible?' })).status, 200);
-  const bad = await post('order', { name: 'T', phone: '123', item: 'Sofa', quantity: 1 });
-  assert.equal(bad.status, 400);
-  assert.match(bad.data.error, /10 digits/);
-  const saved = await prisma.request.findMany({ orderBy: { type: 'asc' } });
-  assert.deepEqual(saved.map((r) => [r.type, r.quantity, r.phone]), [['ORDER', 2, '9000000000'], ['MESSAGE', null, '9000000000']]);
+  const saved = await post('order', { ...who, items });
+  assert.deepEqual([saved.status, saved.data.orderNumber, saved.data.totalInr], [200, 101, 37100]);
+  // The same order twice at once, then a correction.
+  await Promise.all([post('order', { ...who, items }), post('order', { ...who, items })]);
+  const fixed = await post('order', { ...who, items: [{ product: 'Compact Study Desk', quantity: 2 }] });
+  assert.deepEqual([fixed.data.orderNumber, fixed.data.totalInr], [101, 15000]);
+  assert.equal((await post('order', { ...who, phone: '112334556789', items })).status, 400);
+  const all = await prisma.request.findMany({ include: { items: true } });
+  assert.deepEqual(all.map((r) => [r.type, r.stage, r.orderNo, r.phone, r.items.length]), [['ORDER', 'NEW', 101, '9000000000', 1]]);
+
+  // The price in the order stays, also when the shop changes the product.
+  await prisma.product.updateMany({ where: { name: 'Compact Study Desk' }, data: { priceInr: 1 } });
+  assert.equal((await prisma.orderItem.findFirstOrThrow()).priceInr, 7500);
+});
+
+test('20 orders at the same moment get 20 different numbers, and each shop counts by itself', async () => {
+  const calls = await Promise.all(Array.from({ length: 20 }, () => aiCall()));
+  const results = await Promise.all(calls.map((c) => s.api('POST', `/api/agent/${c.id}/order`, { agent: c.id, body: { name: 'T', phone: '9000000000', items: [{ product: 'sofa', quantity: 1 }] } })));
+  assert.deepEqual(results.map((r) => r.data.orderNumber).sort(), Array.from({ length: 20 }, (_, i) => 101 + i));
+  const other = await aiCall('beta');
+  assert.equal((await s.api('POST', `/api/agent/${other.id}/order`, { agent: other.id, body: { name: 'T', phone: '9000000000', items: [{ product: 'sofa', quantity: 1 }] } })).data.orderNumber, 101);
+});
+
+test('the first version of the agent still works until the new one is deployed', async () => {
+  await prisma.product.create({ data: { shopId: shops.alpha.id, name: 'Shoe Rack', category: 'Storage', priceInr: 5400, description: '' } });
+  const c = await aiCall();
+  for (const item of ['alpha Teak Sofa', 'Shoe Rack']) {
+    assert.equal((await s.api('POST', `/api/agent/${c.id}/order`, { agent: c.id, body: { name: 'T', phone: '9000000000', item, quantity: 1 } })).status, 200);
+  }
+  const [order] = await prisma.request.findMany({ include: { items: { orderBy: { position: 'asc' } } } });
+  assert.deepEqual([order!.totalInr, order!.items.map((i) => i.name)], [47400, ['alpha Teak Sofa', 'Shoe Rack']]);
+});
+
+test('AI messages are saved once, and a bad phone number is explained', async () => {
+  const c = await aiCall();
+  const post = (path: string, body: unknown) => s.api('POST', `/api/agent/${c.id}/${path}`, { agent: c.id, body });
+  for (let i = 0; i < 2; i += 1) assert.equal((await post('message', { name: 'T', phone: '9000000000', id: 'm1', message: 'Is walnut possible?' })).status, 200);
+  assert.match((await post('message', { name: 'T', phone: '123', id: 'm2', message: 'x' })).data.error, /10-digit/);
+  assert.equal(await prisma.request.count(), 1);
+});
+
+test('AI hears about stock', async () => {
+  const c = await s.call();
+  await prisma.product.updateMany({ data: { inStock: false } });
+  assert.equal((await s.api('GET', `/api/agent/${c.id}/context`, { agent: c.id })).data.products[0].inStock, false);
 });
 
 test('AI gets only the facts of the shop that was called', async () => {

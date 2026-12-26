@@ -15,6 +15,7 @@ from typing import Any, Awaitable, Callable
 from google.genai import types
 from livekit.agents import Agent, AgentSession, RunContext, function_tool
 from livekit.plugins import google
+from pydantic import BaseModel, Field
 
 from conversation import ARE_YOU_THERE, GREETING, TIME_NEARLY_OVER
 
@@ -33,8 +34,14 @@ class VoiceFailed(Exception):
 @dataclass
 class CallTools:
     search: Callable[[str, str], Awaitable[dict[str, Any]]]
+    check_order: Callable[[list[dict[str, Any]]], Awaitable[dict[str, Any]]]
     save_order: Callable[..., Awaitable[dict[str, Any]]]
     save_message: Callable[..., Awaitable[dict[str, Any]]]
+
+
+class OrderItem(BaseModel):
+    product: str = Field(description="The product name exactly as the shop writes it.")
+    quantity: int = Field(description="How many.")
 
 
 class ShopVoiceAgent(Agent):
@@ -42,6 +49,8 @@ class ShopVoiceAgent(Agent):
         super().__init__(instructions=instructions)
         self._call_tools = tools
         self._hang_up = end_call
+        # What the customer was last told the price of. Only this can be saved.
+        self._checked: list[dict[str, Any]] | None = None
 
     async def _safely(self, work: Awaitable[dict[str, Any]]) -> dict[str, Any]:
         try:
@@ -61,18 +70,39 @@ class ShopVoiceAgent(Agent):
         return await self._safely(self._call_tools.search(query, original))
 
     @function_tool()
-    async def save_order_request(
-        self, context: RunContext, item: str, quantity: int, customer_name: str, phone: str
-    ) -> dict[str, Any]:
-        """Save an order request for the shop to confirm. Use only after the customer said yes to all details.
+    async def check_order(self, context: RunContext, items: list[OrderItem]) -> dict[str, Any]:
+        """Get the exact prices, stock and total for an order. It saves nothing. Always use it before save_order_request,
+        and again whenever the customer adds, removes or changes something.
 
         Args:
-            item: The product name exactly as the shop writes it.
-            quantity: How many.
-            customer_name: The customer's name.
-            phone: The full phone number, digits only.
+            items: EVERY item the customer wants now, not only the new ones.
         """
-        return await self._safely(self._call_tools.save_order(item=item, quantity=quantity, name=customer_name, phone=phone))
+        wanted = [{"product": item.product, "quantity": item.quantity} for item in items]
+        answer = await self._safely(self._call_tools.check_order(wanted))
+        self._checked = wanted if answer.get("ok") else None
+        if answer.get("ok"):
+            answer["next"] = "Say each item with its price, and the total. Ask if it is right. Save only after a clear yes."
+        return answer
+
+    @function_tool()
+    async def save_order_request(self, context: RunContext, customer_name: str, phone: str) -> dict[str, Any]:
+        """Save the order you just checked with check_order. Use only after the customer heard the total and said yes.
+        One call has one order: saving again replaces the items and keeps the same order number.
+
+        Args:
+            customer_name: The customer's name.
+            phone: The 10-digit phone number, digits only.
+        """
+        if not self._checked:
+            return {"ok": False, "problem": "Call check_order first with every item, and tell the customer the prices and the total."}
+        answer = await self._safely(self._call_tools.save_order(items=self._checked, name=customer_name, phone=phone))
+        if answer.get("ok"):
+            answer["next"] = (
+                "Tell the customer, BEFORE any goodbye: the order is saved, the order number, and that the shop will call to confirm it. "
+                f"Then say: the order summary is on their screen now, and when this call ends, a PDF named Order {answer.get('orderNumber')} "
+                "from this shop downloads by itself. It is from us and safe to open. It is not a bill."
+            )
+        return answer
 
     @function_tool()
     async def save_message(self, context: RunContext, message: str, customer_name: str, phone: str) -> dict[str, Any]:
@@ -81,7 +111,7 @@ class ShopVoiceAgent(Agent):
         Args:
             message: What the customer wants, in one or two clear sentences.
             customer_name: The customer's name.
-            phone: The full phone number, digits only.
+            phone: The 10-digit phone number, digits only.
         """
         call = context.function_call
         return await self._safely(self._call_tools.save_message(id=call.call_id, message=message, name=customer_name, phone=phone))

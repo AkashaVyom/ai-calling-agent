@@ -1,4 +1,4 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
+import express, { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { customerCallKey, safeEqual } from '../auth.js';
 import { config } from '../config.js';
@@ -13,10 +13,14 @@ import { requireAuth, requireShopUser, type AuthedRequest } from '../middleware.
 import { createRateLimiter } from '../rateLimit.js';
 import { parse } from '../validate.js';
 
+const MAX_PART_BYTES = 400 * 1024;
+const MAX_CALL_BYTES = 8 * 1024 * 1024;
+const LATE_PARTS_MS = 3 * 60_000;
+
 export const phoneField = z.string().max(40).transform((value, ctx) => {
   const phone = cleanPhone(value);
   if (!phone) {
-    ctx.addIssue({ code: 'custom', message: 'Please enter a full phone number with at least 10 digits.' });
+    ctx.addIssue({ code: 'custom', message: 'Please enter a 10-digit phone number.' });
     return z.NEVER;
   }
   return phone;
@@ -38,8 +42,19 @@ export function createPublicRouter(): Router {
         openStatus: openStatus(shop.weeklyHours, shop.timezone),
         isPaused: shop.status !== 'ACTIVE',
         aiEnabled: shop.aiEnabled,
+        callerTune: shop.callerTune,
+        recordCalls: shop.recordCalls,
       },
     });
+  });
+  /** Music that a shop uploaded. A tune never changes after upload, so browsers may keep it. */
+  router.get('/tunes/:id', async (req, res) => {
+    const tune = await withDbRetry(() => prisma.shopTune.findUnique({ where: { id: req.params.id } }));
+    if (!tune) throw new AppError(404, 'We could not find this tune.');
+    res.setHeader('Content-Type', tune.mime);
+    res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    res.setHeader('Content-Disposition', 'inline');
+    res.send(Buffer.from(tune.data));
   });
   return router;
 }
@@ -61,8 +76,8 @@ export function createCallsRouter(engine: CallEngine, live: Live, media: Media):
   // ---------- customer (needs the key of this one call) ----------
 
   router.post('/start', startLimiter.middleware(), async (req, res) => {
-    const body = parse(z.object({ shopSlug: z.string().min(1).max(80), customerName: z.string().trim().max(80).optional() }), req.body);
-    res.json(await engine.start({ slug: body.shopSlug, customerName: body.customerName }));
+    const body = parse(z.object({ shopSlug: z.string().min(1).max(80), customerName: z.string().trim().max(80).optional(), sawRecordingNotice: z.boolean().default(false) }), req.body);
+    res.json(await engine.start({ slug: body.shopSlug, customerName: body.customerName, sawRecordingNotice: body.sawRecordingNotice }));
   });
 
   /** The page was refreshed: say where the call is, and let the customer back in. */
@@ -127,6 +142,38 @@ export function createCallsRouter(engine: CallEngine, live: Live, media: Media):
     await engine.finish(mine.id, 'staff_hangup');
     res.json({ ok: true });
   });
+  /**
+   * The staff member's browser sends the sound in small parts.
+   * Accepted only from the person who answered, only for a call that may be recorded, and only until shortly after it ends.
+   */
+  staff.post(
+    '/recording/:session/:seq',
+    express.raw({ type: 'application/octet-stream', limit: MAX_PART_BYTES }),
+    async (req: Request<{ id: string; session: string; seq: string }>, res) => {
+      const user = (req as unknown as AuthedRequest).user;
+      const { session, seq, mime } = parse(
+        z.object({ session: z.string().regex(/^[a-z0-9-]{8,40}$/), seq: z.coerce.number().int().min(0).max(299), mime: z.enum(['audio/webm', 'audio/mp4', 'audio/ogg']) }),
+        { ...req.params, mime: req.query.mime }
+      );
+      const data = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const call = await withDbRetry(() =>
+        prisma.call.findFirst({ where: { id: req.params.id, shopId: user.shopId!, answeredById: user.id, recordingAllowed: true } })
+      );
+      if (!call || (call.endedAt && Date.now() - call.endedAt.getTime() > LATE_PARTS_MS)) throw new AppError(409, 'This call cannot be recorded.');
+      if (data.length === 0) throw new AppError(400, 'There is no sound in this part.');
+      const [size] = await prisma.$queryRaw<Array<{ bytes: bigint | null }>>`
+        SELECT sum(octet_length(c."data")) AS bytes FROM "RecordingChunk" c JOIN "Recording" r ON r."id" = c."recordingId" WHERE r."callId" = ${call.id}`;
+      if (Number(size?.bytes ?? 0) + data.length > MAX_CALL_BYTES) throw new AppError(413, 'This recording is too long.');
+      const key = { callId_sessionId: { callId: call.id, sessionId: session } };
+      // Two parts may arrive together, so "add it if it is not there" must be one database step.
+      await withDbRetry(() => prisma.recording.createMany({ data: [{ callId: call.id, shopId: call.shopId, sessionId: session, mime }], skipDuplicates: true }));
+      const recording = await prisma.recording.findUniqueOrThrow({ where: key, select: { id: true } });
+      // Sending a part twice is safe.
+      await withDbRetry(() => prisma.recordingChunk.createMany({ data: [{ recordingId: recording.id, seq, data: new Uint8Array(data) }], skipDuplicates: true }));
+      if (seq === 0) live.shopChanged(call.shopId, 'calls');
+      res.json({ ok: true });
+    }
+  );
   router.use('/:id/staff', staff);
 
   return router;

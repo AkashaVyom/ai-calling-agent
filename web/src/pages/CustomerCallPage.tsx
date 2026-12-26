@@ -1,10 +1,13 @@
 import { Bot, Clock, Mic, MicOff, Phone, PhoneOff, ShieldCheck, UserRound } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
+import { CustomerOrder } from '../components/CustomerOrder';
 import { Brand, Field, Form, Orbit, ThemeButton } from '../components/ui';
 import { ApiError, api, messageOf, recall, remember, serverUrl, type CallView, type PublicShop } from '../lib/api';
 import { formatClock } from '../lib/format';
 import { useServerClock, useTitle } from '../lib/hooks';
+import { downloadOrderPdf, type OrderSummary } from '../lib/orderPdf';
+import { playTune, unlockSound } from '../lib/tunes';
 import { askForMicrophone, describeMicError, useVoice } from '../lib/voice';
 
 const TEST_MODE = import.meta.env.VITE_TEST_MODE !== 'off';
@@ -35,6 +38,11 @@ export function CustomerCallPage({ slug }: { slug: string }) {
   const [error, setError] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
   const [sent, setSent] = useState(false);
+  const [order, setOrder] = useState<OrderSummary | null>(null);
+  const [wantsPdf, setWantsPdf] = useState(true);
+  const [pdf, setPdf] = useState<'none' | 'saved' | 'failed'>('none');
+  /** The order this customer saw during the call. Only that one may download by itself. */
+  const seenOrder = useRef<string | null>(null);
   const [form, setForm] = useState({ name: '', phone: '', message: '' });
   const session = useRef<{ callId: string; key: string } | null>(null);
   const socket = useRef<Socket | null>(null);
@@ -48,8 +56,7 @@ export function CustomerCallPage({ slug }: { slug: string }) {
       if (view.callId !== session.current?.callId) return;
       setCall((old) => (old && old.callId === view.callId && old.step > view.step ? old : view));
       if (view.phase === 'ended') {
-        socket.current?.disconnect();
-        socket.current = null;
+        // The connection stays: the staff member may finish writing the order just after the call.
         remember(SAVED_CALL, null);
         void disconnect();
       }
@@ -65,6 +72,7 @@ export function CustomerCallPage({ slug }: { slug: string }) {
       // Every connect and reconnect gets the full state again, so nothing can be missed.
       socket.current = io(serverUrl(), { auth: { role: 'customer', ...next } });
       socket.current.on('call:state', show);
+      socket.current.on('call:order', (next: OrderSummary) => next.callId === session.current?.callId && setOrder(next));
     },
     [show, slug]
   );
@@ -74,8 +82,6 @@ export function CustomerCallPage({ slug }: { slug: string }) {
       const current = session.current;
       if (!current) return;
       setCall((old) => old && { ...old, phase: 'ended', step: 4, reason: wantsMessage ? 'customer_wants_message' : 'customer_hangup', offerForm: wantsMessage });
-      socket.current?.disconnect();
-      socket.current = null;
       remember(SAVED_CALL, null);
       await disconnect();
       await api('POST', `/calls/${current.callId}/hangup`, { callKey: current.key, body: { wantsMessage } }).catch(() => {});
@@ -156,9 +162,14 @@ export function CustomerCallPage({ slug }: { slug: string }) {
   const start = async () => {
     if (starting) return;
     setStarting(true);
+    void unlockSound(); // Must happen during the tap, or phones keep the tune silent.
     setError(null);
     setSent(false);
     setWriting(false);
+    setOrder(null);
+    setWantsPdf(true);
+    setPdf('none');
+    seenOrder.current = null;
     try {
       await askForMicrophone();
     } catch (err) {
@@ -167,7 +178,7 @@ export function CustomerCallPage({ slug }: { slug: string }) {
       return;
     }
     try {
-      const started = await api<Started>('POST', '/calls/start', { body: { shopSlug: slug } });
+      const started = await api<Started>('POST', '/calls/start', { body: { shopSlug: slug, sawRecordingNotice: shop?.recordCalls === true } });
       session.current = { callId: started.callId, key: started.key };
       if (started.state.phase !== 'ended') follow({ callId: started.callId, key: started.key });
       show(started.state);
@@ -185,6 +196,29 @@ export function CustomerCallPage({ slug }: { slug: string }) {
     setSent(true);
     setForm({ name: '', phone: '', message: '' });
   };
+
+  // The shop's caller tune plays while the customer waits, and stops when someone answers.
+  const waiting = call?.phase === 'ringing' || call?.phase === 'ai-joining';
+  const callerTune = shop?.callerTune;
+  useEffect(() => (waiting && callerTune ? playTune(callerTune, 0.35) : undefined), [waiting, callerTune]);
+
+  // The PDF is saved once, when the call ends. During the call a download could cut the sound on some phones.
+  const ended = call?.phase === 'ended';
+  useEffect(() => {
+    if (!order) return;
+    if (!ended) {
+      seenOrder.current = order.callId;
+      return;
+    }
+    if (!wantsPdf || seenOrder.current !== order.callId) return; // An order written after the call has a button only.
+    seenOrder.current = null;
+    downloadOrderPdf(order).then(() => setPdf('saved'), () => setPdf('failed'));
+  }, [ended, order, wantsPdf]);
+  useEffect(() => {
+    if (!ended) return;
+    const id = window.setTimeout(() => socket.current?.disconnect(), 10 * 60_000);
+    return () => window.clearTimeout(id);
+  }, [ended]);
 
   const talking = call?.phase === 'staff' || call?.phase === 'ai';
   const now = useServerClock(call?.now, talking);
@@ -207,7 +241,7 @@ export function CustomerCallPage({ slug }: { slug: string }) {
         {errorNote}
       </div>
     );
-  } else if (call?.phase === 'ended' && (call.offerForm || writing)) {
+  } else if (call?.phase === 'ended' && ((call.offerForm && !order) || writing)) {
     stage = (
       <div className="stage form">
         <h2>Leave a message</h2>
@@ -239,7 +273,7 @@ export function CustomerCallPage({ slug }: { slug: string }) {
       ringing: ['Calling the shop', 'Please wait for someone to answer.'],
       'ai-joining': ['Connecting you to an AI assistant', 'The shop staff cannot answer right now. This can take up to 30 seconds.'],
       ai: ['Talking to an AI assistant', 'It speaks Telugu, Hindi and English. Your words are saved for the shop.'],
-      staff: ['Talking to the shop', ''],
+      staff: ['Talking to the shop', call.recorded ? 'This call is recorded for the shop.' : ''],
     }[call.phase];
     stage = (
       <div className="stage">
@@ -270,7 +304,7 @@ export function CustomerCallPage({ slug }: { slug: string }) {
         <p>
           {problem ?? (!shop
             ? wakingLong ? 'The call service is waking up. This can take about a minute.' : 'One moment please.'
-            : shop.isPaused ? `Please call ${shop.phone}.` : shop.aiEnabled ? 'Staff answer first. If they cannot, an AI assistant helps, and its calls are saved as text.' : 'Speak to our staff from your browser.')}
+            : shop.isPaused ? `Please call ${shop.phone}.` : [shop.recordCalls ? 'Calls with our staff are recorded.' : 'Speak to our staff from your browser.', shop.aiEnabled && 'If they cannot answer, an AI assistant helps, and its calls are saved as text.'].filter(Boolean).join(' '))}
         </p>
         {errorNote}
         <div className="actions">
@@ -294,14 +328,14 @@ export function CustomerCallPage({ slug }: { slug: string }) {
             <ul className="facts">
               <li><Clock size={19} strokeWidth={1.6} /><span>{shop.openStatus && <strong>{shop.openStatus.text}<br /></strong>}<span className="muted">{shop.openingHours}</span></span></li>
               <li><Phone size={19} strokeWidth={1.6} /><span>{shop.phone}</span></li>
-              <li><ShieldCheck size={19} strokeWidth={1.6} /><span className="muted">Free from your browser, with no app. Calls with staff are never recorded.</span></li>
+              <li><ShieldCheck size={19} strokeWidth={1.6} /><span className="muted">Free from your browser, with no app.{shop.recordCalls ? ' By calling, you agree that the shop keeps the recording. Only the shop can listen to it.' : ' Calls with staff are not recorded.'}</span></li>
             </ul>
           )}
           {TEST_MODE && shop && <div className="note" style={{ marginTop: 24 }}>This is a test version. Please use a made-up name, phone number and order.</div>}
         </div>
-        <section className="call-stage" aria-label="Call">{stage}</section>
+        <section className="call-stage" aria-label="Call">{stage}{order && call && <CustomerOrder order={order} ended={call.phase === 'ended'} wantsPdf={wantsPdf} onWantsPdf={setWantsPdf} pdf={pdf} />}</section>
       </main>
-      <footer className="foot">© {new Date().getFullYear()} AkashaVyom Labs</footer>
+      <footer className="foot">Calls by Dhwani, from AkashaVyom Labs</footer>
     </div>
   );
 }

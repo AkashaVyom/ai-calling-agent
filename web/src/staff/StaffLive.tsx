@@ -1,7 +1,8 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { api, getToken, messageOf, serverUrl, type User } from '../lib/api';
-import { startRing, stopRing, unlockRing } from '../lib/ringtone';
+import { CallRecorder } from '../lib/recorder';
+import { playTune, unlockSound } from '../lib/tunes';
 import { askForMicrophone, describeMicError, useVoice } from '../lib/voice';
 
 export interface StaffState {
@@ -11,7 +12,7 @@ export interface StaffState {
   activeCall: { id: string; customerName: string | null; answeredAt: string; endsAt: string } | null;
   ringing: Array<{ id: string; customerName: string | null; ringEndsAt: string }>;
 }
-interface Access { callId: string; token: string; serverUrl: string }
+interface Access { callId: string; token: string; serverUrl: string; record: boolean }
 
 interface Live {
   user: User;
@@ -19,6 +20,7 @@ interface Live {
   connected: boolean;
   soundReady: boolean;
   busy: boolean;
+  recording: 'off' | 'on' | 'problem';
   error: string | null;
   voice: ReturnType<typeof useVoice>;
   setOnline: (online: boolean) => void;
@@ -41,6 +43,7 @@ export function StaffLive({ user, children }: { user: User; children: ReactNode 
   const [soundReady, setSoundReady] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [recording, setRecording] = useState<'off' | 'on' | 'problem'>('off');
   const socket = useRef<Socket | null>(null);
   const listeners = useRef(new Set<(what: string) => void>());
   const voice = useVoice();
@@ -76,11 +79,21 @@ export function StaffLive({ user, children }: { user: User; children: ReactNode 
   }, []);
 
   // Ring for the oldest waiting call, also after a refresh or reconnect.
+  const ringTune = user.shop?.ringTune ?? 'veena';
+  const stopPreview = useRef(() => {});
+  /** A short taste of the ring, so the person knows what to listen for. */
+  const preview = () => {
+    stopPreview.current();
+    stopPreview.current = playTune(ringTune, 0.5, 2.5);
+  };
   const ringingId = state?.ringing[0]?.id ?? null;
   useEffect(() => {
     if (!ringingId) return;
-    void unlockRing().then(setSoundReady);
-    startRing();
+    void unlockSound().then(setSoundReady);
+    stopPreview.current();
+    const stopTune = playTune(ringTune, 0.9);
+    navigator.vibrate?.(400);
+    const buzz = window.setInterval(() => navigator.vibrate?.(400), 1800);
     const title = document.title;
     let on = false;
     const blink = window.setInterval(() => {
@@ -97,17 +110,19 @@ export function StaffLive({ user, children }: { user: User; children: ReactNode 
       }
     }
     return () => {
-      stopRing();
+      stopTune();
+      window.clearInterval(buzz);
+      navigator.vibrate?.(0);
       window.clearInterval(blink);
       document.title = title;
       notice?.close();
     };
-  }, [ringingId]);
+  }, [ringingId, ringTune]);
 
   // After a refresh the browser may block sound until the first tap.
   const isOnline = state?.isOnline ?? false;
   useEffect(() => {
-    if (isOnline) void unlockRing().then(setSoundReady);
+    if (isOnline) void unlockSound().then(setSoundReady);
   }, [isOnline]);
 
   // The server says the call is over: leave the voice room.
@@ -133,7 +148,10 @@ export function StaffLive({ user, children }: { user: User; children: ReactNode 
         }
         const access = await load();
         joined.current = access.callId;
-        await connect(access.serverUrl, access.token).catch((err: unknown) => {
+        // The customer was told about recording before they called. Without that notice, record is false.
+        const recorder = access.record ? new CallRecorder(access.callId, () => setRecording('problem')) : undefined;
+        setRecording(!recorder ? 'off' : recorder.start() ? 'on' : 'problem');
+        await connect(access.serverUrl, access.token, recorder).catch((err: unknown) => {
           joined.current = null;
           throw new Error(describeMicError(err));
         });
@@ -153,18 +171,22 @@ export function StaffLive({ user, children }: { user: User; children: ReactNode 
   }, []);
 
   const value: Live = {
-    user, state, connected, soundReady, busy, error, voice,
+    user, state, connected, soundReady, busy, recording, error, voice,
     setOnline(online) {
       setError(null);
       if (online) {
-        void unlockRing(true).then(setSoundReady);
+        void unlockSound().then(setSoundReady);
+        preview();
         if ('Notification' in window && Notification.permission === 'default') void Notification.requestPermission();
       }
       socket.current?.emit('staff:set-online', online, (reply: { ok: boolean; error?: string }) => {
         if (!reply.ok) setError(reply.error ?? 'Could not change your status.');
       });
     },
-    turnOnSound: () => void unlockRing(true).then(setSoundReady),
+    turnOnSound: () => {
+      void unlockSound().then(setSoundReady);
+      if (!ringingId) preview();
+    },
     accept: (callId) => join(() => api<Access>('POST', `/calls/${callId}/staff/accept`)),
     rejoin: () => join(() => api<Access>('POST', `/calls/${activeId}/staff/rejoin`)),
     async decline(callId) {

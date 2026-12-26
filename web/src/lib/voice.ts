@@ -1,5 +1,6 @@
 import type { Room } from 'livekit-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CallRecorder } from './recorder';
 
 export type VoiceStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'lost';
 
@@ -26,6 +27,7 @@ export async function askForMicrophone(): Promise<void> {
 export function useVoice() {
   const room = useRef<Room | null>(null);
   const speakers = useRef<HTMLElement[]>([]);
+  const recorder = useRef<CallRecorder | null>(null);
   const [status, setStatus] = useState<VoiceStatus>('idle');
   const [muted, setMuted] = useState(false);
   const [soundBlocked, setSoundBlocked] = useState(false);
@@ -33,6 +35,8 @@ export function useVoice() {
   const disconnect = useCallback(async () => {
     const current = room.current;
     room.current = null;
+    recorder.current?.stop();
+    recorder.current = null;
     speakers.current.forEach((el) => el.remove());
     speakers.current = [];
     setStatus('idle');
@@ -42,12 +46,13 @@ export function useVoice() {
   }, []);
 
   const connect = useCallback(
-    async (url: string, token: string) => {
+    async (url: string, token: string, record?: CallRecorder) => {
       await disconnect();
       setStatus('connecting');
       const { Room, RoomEvent, Track } = await import('livekit-client');
       const next = new Room({ audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       room.current = next;
+      recorder.current = record ?? null;
       const current = () => room.current === next; // Ignore late events of an older connection.
       next
         .on(RoomEvent.TrackSubscribed, (track) => {
@@ -56,6 +61,10 @@ export function useVoice() {
           element.hidden = true;
           document.body.appendChild(element);
           speakers.current.push(element);
+          record?.add(track.mediaStreamTrack);
+        })
+        .on(RoomEvent.LocalTrackPublished, (published) => {
+          if (published.track?.kind === Track.Kind.Audio) record?.add(published.track.mediaStreamTrack);
         })
         .on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach((el) => el.remove()))
         .on(RoomEvent.AudioPlaybackStatusChanged, () => current() && setSoundBlocked(!next.canPlaybackAudio))

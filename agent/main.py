@@ -43,7 +43,9 @@ async def handle_call(room, metadata: str, connect, voice=run_voice_session, mak
         result = await voice(
             room=room,
             instructions=build_instructions(context),
-            tools=CallTools(search=server.search, save_order=server.save_order, save_message=server.save_message),
+            tools=CallTools(
+                search=server.search, check_order=server.check_order, save_order=server.save_order, save_message=server.save_message
+            ),
             on_ready=server.ready,
             on_line=server.add_line,
             max_seconds=int(context["maxDurationSec"]),

@@ -40,6 +40,7 @@ export function buildApp(options: { media?: Media; timings?: Partial<EngineTimin
     res.setHeader('Cache-Control', 'no-store');
     next();
   });
+  app.use('/api/shop/products/import', express.json({ limit: '2mb' }));
   app.use(express.json({ limit: '100kb' }));
 
   // Does not touch the database, so Neon can sleep.
@@ -60,6 +61,10 @@ export function buildApp(options: { media?: Media; timings?: Partial<EngineTimin
   app.use((err: Error & { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof AppError) {
       res.status(err.status).json({ error: err.message });
+      return;
+    }
+    if (err.status === 413) {
+      res.status(413).json({ error: 'This file is too big. Music can be up to 2 MB.' });
       return;
     }
     if (err.status && err.status >= 400 && err.status < 500) {

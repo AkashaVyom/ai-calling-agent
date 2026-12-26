@@ -15,7 +15,8 @@ from fake_voice import FakeModel, SessionWithoutRoom
 CONTEXT = {
     "shop": {"name": "Demo Shop", "phone": "040", "description": None, "openingHours": "10 to 8", "openStatus": "Open now, until 8:00 PM"},
     "reason": "no_answer", "maxDurationSec": 300, "complete": True, "categories": ["Living Room"],
-    "products": [{"name": "Teak Sofa", "aliases": "సోఫా", "category": "Living Room", "priceInr": 42000, "description": "Solid teak."}],
+    "products": [{"name": "Teak Sofa", "aliases": "సోఫా", "category": "Living Room", "priceInr": 42000, "description": "Solid teak.", "inStock": True},
+                 {"name": "TV Unit", "aliases": "", "category": "Living Room", "priceInr": 14500, "description": "", "inStock": False}],
     "answers": [{"question": "Delivery?", "aliases": "", "answer": "Yes, in the city."}],
 }
 
@@ -41,6 +42,10 @@ class FakeServer:
             return httpx.Response(200, json=CONTEXT)
         if name == "search":
             return httpx.Response(200, json={"found": True, "products": CONTEXT["products"], "answers": []})
+        if name == "check-order":
+            return httpx.Response(200, json={"ok": True, "items": body["items"], "totalInr": 84000})
+        if name == "order":
+            return httpx.Response(200, json={"ok": True, "orderNumber": 101, "totalInr": 84000})
         return httpx.Response(200, json={"ok": True, "saved": body})
 
     def client(self, *args):
@@ -85,41 +90,70 @@ async def until(check, what, seconds=6.0):
 
 
 def test_a_whole_call_lookup_order_goodbye():
-    order = {"item": "Teak Sofa", "quantity": 2, "customer_name": "Test", "phone": "9000000000"}
+    who = {"customer_name": "Test", "phone": "9000000000"}
+    results = []
 
     def script(kind, text):
         if kind == "instruction":
             return "నమస్తే. Hello."
+        if kind == "tool_result":
+            results.append(text)
+            if "check_order first" in text:
+                return "Let me check the total."
+            if "orderNumber" in text:
+                return "Saved. Your order number is 101."
+            if "totalInr" in text:
+                return "Two sofas, eighty four thousand rupees. Right?"
+            if "42000" in text:
+                return "Forty two thousand rupees."
         if text == "సోఫా ధర ఎంత?":
             return {"tool": "search_shop_info", "args": {"query": "sofa price", "original": text}}
-        if "42000" in text:
-            return "Forty two thousand rupees."
-        if text == "yes, order two":
-            return {"tool": "save_order_request", "args": order}
-        if '"ok": true' in text.lower() or "'ok': True" in text:
-            return "Saved. The shop will confirm."
+        if text in ("order two", "yes"):
+            return {"tool": "save_order_request", "args": who}
+        if text == "what is the total":
+            return {"tool": "check_order", "args": {"items": [{"product": "Teak Sofa", "quantity": 2}]}}
         if text == "bye":
             return {"tool": "end_call", "args": {}}
         return None
 
     async def act(model, server):
         await until(lambda: "ready" in server.names(), "ready")
-        assert model.tools_seen == ["end_call", "save_message", "save_order_request", "search_shop_info"]
+        assert model.tools_seen == ["check_order", "end_call", "save_message", "save_order_request", "search_shop_info"]
         await until(lambda: ("ai", "నమస్తే. Hello.") in server.lines(), "greeting saved")
         model.live.customer_says("సోఫా ధర ఎంత?")
         await until(lambda: ("ai", "Forty two thousand rupees.") in server.lines(), "price")
-        model.live.customer_says("yes, order two")
-        await until(lambda: ("ai", "Saved. The shop will confirm.") in server.lines(), "order")
+        # Even if the model tries to save too early, nothing is saved before the total was checked.
+        model.live.customer_says("order two")
+        await until(lambda: ("ai", "Let me check the total.") in server.lines(), "refused")
+        assert "order" not in server.names()
+        model.live.customer_says("what is the total")
+        await until(lambda: any("eighty four" in text for _, text in server.lines()), "total")
+        model.live.customer_says("yes")
+        await until(lambda: ("ai", "Saved. Your order number is 101.") in server.lines(), "order")
         model.live.customer_says("bye")
 
     server = FakeServer()
     assert run(server, FakeModel(script), act) == "ai_finished"
+    saved = next(text for text in results if "orderNumber" in text)
+    assert "PDF named Order 101" in saved and "safe to open" in saved
     assert dict(server.seen)["search"] == {"query": "sofa price", "original": "సోఫా ధర ఎంత?"}
-    assert dict(server.seen)["order"] == {"item": "Teak Sofa", "quantity": 2, "name": "Test", "phone": "9000000000"}
+    assert dict(server.seen)["order"] == {"items": [{"product": "Teak Sofa", "quantity": 2}], "name": "Test", "phone": "9000000000"}
     assert ("customer", "సోఫా ధర ఎంత?") in server.lines()
     assert server.names()[-1] == "finished" and "failed" not in server.names()
     ids = [line["id"] for n, b in server.seen if n == "transcript" for line in b["lines"]]
     assert len(ids) == len(set(ids))
+
+
+def test_google_understands_every_tool():
+    """The list of items must reach Google as a list of product and quantity."""
+    from livekit.agents import llm
+    from livekit.plugins.google.utils import create_tools_config
+
+    agent = voice_provider.ShopVoiceAgent("x", None, lambda: None)
+    config, _ = create_tools_config(llm.ToolContext(agent.tools), use_parameters_json_schema=False)
+    tools = config[0].model_dump_json()
+    for word in ("check_order", "items", "product", "quantity", "customer_name", "10-digit"):
+        assert word in tools, word
 
 
 def test_ready_is_not_said_when_the_voice_never_starts():
@@ -150,7 +184,7 @@ def test_a_refused_phone_number_reaches_the_ai_as_a_problem():
     async def go():
         server = FakeServer(status={"order": 400})
         client = server.client("http://x", "s", "c1", "key-1")
-        answer = await client.save_order(item="Sofa", quantity=1, name="T", phone="12")
+        answer = await client.save_order(items=[], name="T", phone="12")
         await client.close()
         return answer
 
@@ -176,7 +210,7 @@ def test_missing_call_details_stop_at_once():
 
 def test_instructions_hold_the_facts_and_the_rules():
     text = build_instructions(CONTEXT)
-    for part in ("Teak Sofa", "సోఫా", "Rs 42000", "Yes, in the city.", "Open now, until 8:00 PM", "cannot confirm an order", "save_message"):
+    for part in ("Teak Sofa", "సోఫా", "Rs 42000, in stock", "Rs 14500, OUT OF STOCK", "say its price first", "Yes, in the city.", "Open now, until 8:00 PM", "cannot confirm an order", "save_message"):
         assert part in text
     big = build_instructions({**CONTEXT, "complete": False, "products": [], "answers": []})
     assert "MUST call search_shop_info" in big and "42000" not in big

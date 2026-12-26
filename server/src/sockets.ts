@@ -3,6 +3,7 @@ import { viewOf } from './engine.js';
 import { customerCallKey, safeEqual } from './auth.js';
 import { prisma, withDbRetry } from './db.js';
 import type { Live } from './live.js';
+import { showOrderToCustomer } from './orders.js';
 import { loadUserFromToken, type CurrentUser } from './middleware.js';
 
 type Reply = (data: { ok: boolean; error?: string }) => void;
@@ -40,7 +41,11 @@ export function registerSockets(live: Live, engine: CallEngine): void {
       const callId = socket.data.callId as string;
       void socket.join(`call:${callId}`);
       withDbRetry(() => prisma.call.findUnique({ where: { id: callId } }))
-        .then((call) => call && socket.emit('call:state', viewOf(call)))
+        .then((call) => {
+          if (!call) return undefined;
+          socket.emit('call:state', viewOf(call));
+          return showOrderToCustomer(live, callId);
+        })
         .catch(fail);
       socket.on('disconnect', () => {
         if (!live.isCustomerConnected(callId)) engine.customerPageClosed(callId);

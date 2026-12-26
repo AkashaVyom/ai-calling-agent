@@ -1,4 +1,6 @@
-# AI Calling Agent, by AkashaVyom Labs
+# Dhwani, by AkashaVyom Labs
+
+Dhwani (ధ్వని) means sound. It answers calls for shops.
 
 Customers tap **Call us** on a shop's website. The shop's online staff ring first. The first person to accept gets the call. If nobody can answer, an AI assistant helps in Telugu, Hindi or English and saves orders and messages for the shop. If the AI cannot join, the customer gets a message form.
 
@@ -6,7 +8,7 @@ One installation serves many shops. Each shop has its own link, staff, products,
 
 | Folder | What it is | Where it runs |
 | --- | --- | --- |
-| `web/` | All screens (React) | Cloudflare Pages |
+| `web/` | All screens (React) | Cloudflare |
 | `server/` | Calls, logins and data (Express) | Render |
 | `agent/` | The AI voice (LiveKit Agents and Gemini Live) | LiveKit Cloud |
 | Database | Postgres | Neon |
@@ -62,6 +64,10 @@ Your platform login opens **Shops**. Shop logins open that shop only.
 
 ## D. Start the AI
 
+**Easiest way: GitHub.** Add these secrets in GitHub, under Settings, Secrets and variables, Actions: `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `GOOGLE_API_KEY` and `AGENT_SHARED_SECRET`. Then open Actions, choose *Deploy AI agent* and run it from `main`. Nothing runs on your computer.
+
+**Or with the LiveKit command tool:**
+
 On Windows, some computers block files the agent needs, so run it on LiveKit Cloud.
 
 ```powershell
@@ -89,7 +95,7 @@ On Linux, Mac or WSL you can run it on your computer instead: `cd agent`, then `
    - Health check: `/api/health`
    - Add the values from `server/.env`. `WEB_ORIGIN` is your website address.
 3. **Your login online:** on your computer, put the online database addresses and your platform login in `server/.env`, run `npm run platform:create`, then put your local values back.
-4. **Cloudflare Pages:** root directory `web`, build command `npm run build`, output `dist`. Set `VITE_API_URL` to your Render address.
+4. **Cloudflare Workers:** connect the repository, production branch `main`, root directory `web`, build command `npm run build`, deploy command `npx wrangler deploy`. The server address is in `web/.env.production`. Then set `WEB_ORIGIN` on Render to the website address.
 5. **LiveKit Cloud:** set the agent's `SERVER_URL` to your Render address and deploy it.
 
 ## F. Your logo
@@ -97,6 +103,16 @@ On Linux, Mac or WSL you can run it on your computer instead: `cd agent`, then `
 The logo is `web/src/assets/logo.svg`. Replace that file, with the same name, to change it everywhere.
 
 ---
+
+## What shops can do
+
+- **Orders:** one call makes one order, with every item, the price of each, the total and a short order number. Steps: New, Called, Confirmed, Delivered, Cancelled.
+- **Order summary:** the customer sees the order on the call page as soon as it is saved. When the call ends, a PDF downloads by itself, unless they untick it. The AI and the staff tell the customer first.
+- **Orders by staff:** *Create order* is on the call panel and on every call's page. The order belongs to that call and carries its Call ID.
+- **Recordings:** made in the staff member's browser and stored in the database, about 0.2 MB a minute. Only the shop admin and the person who answered can listen.
+- **Products:** add up to 1,000 at a time from an Excel (.xlsx) or CSV file. A product with the same name is updated. Any staff member can change *In stock* and *Out of stock*.
+- **Music:** choose what staff hear when a call comes, and what customers hear while they wait. Six tunes are built in. A shop can add up to five of its own files, 2 MB each. Use only music you may use.
+- **Old calls:** deleted after 90 days unless the shop chooses another time. The words, recordings, messages and finished orders go too. Unfinished orders and messages always stay. The clean-up runs when the server starts and once a day.
 
 ## How a call moves
 
@@ -113,7 +129,7 @@ Customer calls
 - Each step is saved in the database, so a server restart does not lose a call.
 - After a refresh, both the customer and the staff member can come back to the call.
 - If one side really leaves, the call ends by itself.
-- Calls with staff are never recorded or saved as text. AI calls are saved as text, and the AI says so.
+- Calls with staff are recorded if the shop leaves this on. The customer is told before calling and during the call; without that notice nothing is recorded. AI calls are saved as text, and the AI says so.
 
 ## How shops are kept apart
 
@@ -137,5 +153,7 @@ The server tests **delete data**, so they run only on a database with `test` in 
 - **Paid plans.** Render's free server sleeps after 15 minutes, so the first customer waits about a minute. LiveKit's free AI also needs time to wake up. Google's free plan may use the calls.
 - **One server only.** Live connections are kept by one server. Running several needs Redis.
 - **Your own domain.** Then logins can use safer cookies. Today the login is kept in the browser tab.
+- **Rules about recording.** Ask a legal adviser what your privacy page and your staff agreements must say about recorded calls.
+- **Space.** Recordings fill the database. Neon's free plan is small, so watch it, choose a shorter time for old calls, or move to a bigger plan.
 - **Rules about customer data.** Decide how long to keep calls, and add a privacy page. An admin can delete a call today.
 - **Backups and alerts.**

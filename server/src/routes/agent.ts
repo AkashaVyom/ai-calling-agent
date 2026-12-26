@@ -7,8 +7,9 @@ import { prisma, withDbRetry } from '../db.js';
 import type { CallEngine } from '../engine.js';
 import { AppError } from '../errors.js';
 import { openStatus } from '../hours.js';
-import { normalise, searchKnowledge } from '../knowledge.js';
+import { searchKnowledge } from '../knowledge.js';
 import type { Live } from '../live.js';
+import { checkOrder, saveOrder, showOrderToCustomer } from '../orders.js';
 import { parse } from '../validate.js';
 import { phoneField } from './calls.js';
 
@@ -16,7 +17,7 @@ import { phoneField } from './calls.js';
 const MAX_FACTS = 60;
 const LATE_WORDS_MS = 2 * 60_000;
 
-const productFields = { name: true, aliases: true, category: true, priceInr: true, description: true } as const;
+const productFields = { name: true, aliases: true, category: true, priceInr: true, description: true, inStock: true } as const;
 const answerFields = { question: true, aliases: true, answer: true } as const;
 
 export function createAgentRouter(engine: CallEngine, live: Live): Router {
@@ -137,34 +138,52 @@ export function createAgentRouter(engine: CallEngine, live: Live): Router {
   });
 
   const person = { name: z.string().trim().min(1, 'The name is missing.').max(100), phone: phoneField };
-  const save = async (call: Call, clientId: string, data: {
-    type: 'ORDER' | 'MESSAGE'; name: string; phone: string; item?: string; quantity?: number; message?: string;
-  }) => {
-    if (!call.handledByAi) throw new AppError(409, 'This call has not started yet.');
+  const talking = (call: Call): Call => {
+    if (!active(call).handledByAi) throw new AppError(409, 'This call has not started yet.');
+    return call;
+  };
+  const line = z.object({ product: z.string().trim().min(1).max(200), quantity: z.coerce.number().int().min(1).max(10_000) });
+  const lines = z.array(line).min(1, 'The order has no items.').max(30);
+
+  /** Prices and the total, before the customer says yes. Nothing is saved. */
+  router.post('/:callId/check-order', async (req, res) => {
+    const call = active(res.locals.call as Call);
+    res.json(await checkOrder(call.shopId, parse(z.object({ items: lines }), req.body).items));
+  });
+
+  router.post('/:callId/order', async (req, res) => {
+    const call = talking(res.locals.call as Call);
+    const body = parse(z.object({ ...person, items: lines.optional(), item: z.string().optional(), quantity: z.coerce.number().optional() }), req.body);
+    // The first version of the agent sends one item at a time. It still works until the new agent is deployed.
+    let wanted = body.items;
+    if (!wanted) {
+      const single = parse(line, { product: body.item, quantity: body.quantity });
+      const saved = await prisma.orderItem.findMany({ where: { shopId: call.shopId, request: { callId: call.id, clientId: 'order' } }, orderBy: { position: 'asc' } });
+      wanted = [...saved.filter((i) => i.name !== single.product).map((i) => ({ product: i.name, quantity: i.quantity })), single];
+    }
+    const order = await checkOrder(call.shopId, wanted);
+    if (!order.ok) {
+      res.status(400).json({ error: order.problem });
+      return;
+    }
+    const { orderNo } = await saveOrder(call, { name: body.name, phone: body.phone }, order);
+    live.shopChanged(call.shopId, 'requests');
+    await showOrderToCustomer(live, call.id);
+    res.json({ ok: true, orderNumber: orderNo, items: order.items, totalInr: order.totalInr });
+  });
+
+  router.post('/:callId/message', async (req, res) => {
+    const call = talking(res.locals.call as Call);
+    const { id, ...data } = parse(z.object({ ...person, id: z.string().min(1).max(100), message: z.string().trim().min(1).max(1000) }), req.body);
+    const clientId = `message:${id}`;
     await withDbRetry(() =>
       prisma.request.upsert({
         where: { callId_clientId: { callId: call.id, clientId } },
-        create: { callId: call.id, shopId: call.shopId, clientId, ...data },
+        create: { callId: call.id, shopId: call.shopId, clientId, type: 'MESSAGE', ...data },
         update: data,
       })
     );
     live.shopChanged(call.shopId, 'requests');
-  };
-
-  /** Saving the same item again corrects it, so a changed quantity does not become a second order. */
-  router.post('/:callId/order', async (req, res) => {
-    const body = parse(
-      z.object({ ...person, item: z.string().trim().min(1).max(200), quantity: z.coerce.number().int().min(1).max(10_000) }),
-      req.body
-    );
-    await save(active(res.locals.call as Call), `order:${normalise(body.item)}`, { type: 'ORDER', ...body });
-    res.json({ ok: true, saved: body });
-  });
-
-  router.post('/:callId/message', async (req, res) => {
-    const body = parse(z.object({ ...person, id: z.string().min(1).max(100), message: z.string().trim().min(1).max(1000) }), req.body);
-    const { id, ...data } = body;
-    await save(active(res.locals.call as Call), `message:${id}`, { type: 'MESSAGE', ...data });
     res.json({ ok: true, saved: data });
   });
 

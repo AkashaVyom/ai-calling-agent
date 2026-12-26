@@ -42,6 +42,15 @@ enum RequestStatus {
   DONE
 }
 
+/// Only for orders. DELIVERED and CANCELLED also set the request to DONE.
+enum OrderStage {
+  NEW
+  CALLED
+  CONFIRMED
+  DELIVERED
+  CANCELLED
+}
+
 /// One shop is one tenant. Every other table except platform users carries shopId.
 model Shop {
   id            String           @id @default(cuid())
@@ -57,6 +66,13 @@ model Shop {
   aiEnabled     Boolean          @default(true)
   ringSeconds   Int              @default(20)
   maxDailyCalls Int              @default(50)
+  /// The number the next order gets. Short, so the AI can say it.
+  nextOrderNo   Int              @default(101)
+  /// Finished calls older than this are deleted. 0 keeps them.
+  keepDays      Int              @default(90)
+  /// A built-in tune such as "veena", or "custom:<ShopTune id>".
+  ringTune      String           @default("veena")
+  callerTune    String           @default("flute")
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
   products      Product[]
@@ -65,6 +81,11 @@ model Shop {
   calls         Call[]
   transcript    TranscriptLine[]
   requests      Request[]
+  orderItems    OrderItem[]
+  tunes         ShopTune[]
+  /// Staff calls are recorded, and customers are told before they call.
+  recordCalls   Boolean          @default(true)
+  recordings    Recording[]
 }
 
 model Product {
@@ -78,6 +99,7 @@ model Product {
   priceInr    Int
   description String
   isActive    Boolean  @default(true)
+  inStock     Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -140,6 +162,8 @@ model Call {
   maxEndsAt        DateTime?
   endedAt          DateTime?
   maxDurationSec   Int        @default(300)
+  /// True only when recording was on and this customer's page showed the notice.
+  recordingAllowed Boolean    @default(false)
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
@@ -152,6 +176,7 @@ model Call {
 
   transcript TranscriptLine[]
   requests   Request[]
+  recordings Recording[]
 
   @@unique([id, shopId])
   @@index([shopId, createdAt])
@@ -189,7 +214,12 @@ model Request {
   status      RequestStatus @default(OPEN)
   name        String
   phone       String
-  item        String?
+  /// Orders only: number, step and total in rupees.
+  orderNo     Int?
+  stage       OrderStage?
+  totalInr    Int?
+  items       OrderItem[]
+  item        String? // old single-item orders, copied to OrderItem
   quantity    Int?
   message     String?
   handledById String?
@@ -199,5 +229,62 @@ model Request {
   updatedAt   DateTime      @updatedAt
 
   @@unique([callId, clientId])
+  @@unique([id, shopId])
+  @@unique([shopId, orderNo])
   @@index([shopId, status, createdAt])
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  requestId String
+  shopId    String
+  request   Request @relation(fields: [requestId, shopId], references: [id, shopId], onDelete: Cascade)
+  shop      Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  position  Int
+  name      String
+  quantity  Int
+  /// The price told to the customer. It stays the same if the shop changes the product later.
+  priceInr  Int?
+
+  @@index([requestId])
+  @@index([shopId])
+}
+
+/// Music a shop uploaded itself.
+model ShopTune {
+  id        String   @id @default(cuid())
+  shopId    String
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name      String
+  mime      String
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([shopId])
+}
+
+/// Sound of a call with staff. A refresh during the call starts a second recording.
+model Recording {
+  id        String           @id @default(cuid())
+  callId    String
+  shopId    String
+  call      Call             @relation(fields: [callId, shopId], references: [id, shopId], onDelete: Cascade)
+  shop      Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  sessionId String
+  mime      String
+  createdAt DateTime         @default(now())
+  chunks    RecordingChunk[]
+
+  @@unique([callId, sessionId])
+  @@index([shopId])
+}
+
+/// Sent every few seconds, so a closed tab loses only the last moments.
+model RecordingChunk {
+  recordingId String
+  recording   Recording @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  seq         Int
+  data        Bytes
+
+  @@id([recordingId, seq])
 }

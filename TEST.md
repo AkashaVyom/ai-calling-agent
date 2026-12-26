@@ -23,4 +23,14 @@ Use made-up names, numbers and orders. "Tested" means it passed in automatic tes
 | 17 | Stop the agent, then call | The message form opens within 30 seconds | Tested |
 | 18 | Block a staff member during a call | They are signed out at once and the call ends | Tested |
 | 19 | Restart the server during a call | The call goes on | Tested, voice: **You** |
-| 20 | Call from a phone on mobile data | Everything works | **You** |
+| 20 | Order several things in one call | The AI says each price and the total, repeats your name, then gives an order number. One order appears in Requests | Saving tested, voice: **You** |
+| 21 | Mark the sofa Out of stock, then ask "సోఫా ఉందా?" | The AI says it is out of stock | **You** |
+| 22 | Give a phone number with 9 or 12 digits | The AI asks for a 10-digit number | Saving tested, voice: **You** |
+| 23 | Settings, Music: play and choose tunes, then call | Staff and customer hear the chosen tunes. Both stop when the call is answered | Tested, how it sounds: **You** |
+| 24 | Products, Add from Excel | Products are shown first, then saved. Bad rows are explained | Tested |
+| 25 | Move an order to Delivered | It moves to Finished | Tested |
+| 26 | Accept a call as staff, talk, end it, then open the call | Both sides see that it is recorded. **Play recording** has both voices | Tested, real voices: **You** |
+| 27 | During a staff call, choose Create order | The customer sees it on their screen. One PDF downloads after the call | Tested |
+| 28 | Order by AI, then end the call | The AI mentions the PDF first. One PDF downloads after the call | Tested, voice: **You** |
+| 29 | Do test 27 on an iPhone | The phone may ask before saving the PDF | **You** |
+| 30 | Call from a phone on mobile data | Everything works | **You** |

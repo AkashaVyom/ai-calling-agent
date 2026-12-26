@@ -33,10 +33,12 @@ test('search finds nothing for things the shop does not sell', () => {
 });
 
 test('phone numbers work in every script and bad ones are refused', () => {
-  assert.equal(cleanPhone('+91 90000-00000'), '+919000000000');
+  assert.equal(cleanPhone('+91 90000-00000'), '9000000000');
   assert.equal(cleanPhone('౯౦౦౦౦౦౦౦౦౧'), '9000000001');
+  assert.equal(cleanPhone('091234 56789'), '9123456789');
+  assert.equal(cleanPhone('+91 91234 56789'), '9123456789');
   assert.equal(cleanPhone('९००००००००२'), '9000000002');
-  for (const bad of ['12345', 'call me', '', '9000000000<script>', '1234567890123456']) assert.equal(cleanPhone(bad), null, bad);
+  for (const bad of ['12345', 'call me', '', '9000000000<script>', '1234567890123456', '112334556789', '+1 212 555 01234', '900000000']) assert.equal(cleanPhone(bad), null, bad);
 });
 
 test('opening hours use the shop time zone', () => {

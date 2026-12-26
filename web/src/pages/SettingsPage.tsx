@@ -3,6 +3,7 @@ import { CopyButton, Field, Form, Loading } from '../components/ui';
 import { api, type Day, type ShopSettings, type WeeklyHours } from '../lib/api';
 import { useData, useTitle } from '../lib/hooks';
 import { useLive } from '../staff/StaffLive';
+import { TunePicker } from './TunePicker';
 
 const DAYS: Array<[Day, string]> = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
 const USUAL = { open: '10:00', close: '20:00' };
@@ -28,7 +29,7 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
       <div className="page-head"><div><h1>Settings</h1><p>{isAdmin ? 'Customers and the AI see these details.' : 'Only your shop admin can change these.'}</p></div></div>
       <Form action={saved ? 'Saved' : 'Save settings'} busyText="Saving" onSubmit={async () => {
         if (!isAdmin) throw new Error('Only the shop admin can change settings.');
-        await api('PUT', '/shop/settings', { body: { name: form.name, phone: form.phone, description: form.description ?? '', weeklyHours: hours, aiEnabled: form.aiEnabled, ringSeconds: form.ringSeconds } });
+        await api('PUT', '/shop/settings', { body: { name: form.name, phone: form.phone, description: form.description ?? '', weeklyHours: hours, aiEnabled: form.aiEnabled, ringSeconds: form.ringSeconds, keepDays: form.keepDays, ringTune: form.ringTune, callerTune: form.callerTune, recordCalls: form.recordCalls } });
         setSaved(true);
         onSaved();
       }}>
@@ -69,8 +70,16 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
             </select>
           )}</Field>
           <label className="check"><input type="checkbox" checked={form.aiEnabled} onChange={(e) => set({ aiEnabled: e.target.checked })} /><span><strong>Let the AI answer when staff cannot</strong><br /><span className="muted small">If this is off, customers get a message form instead.</span></span></label>
+          <label className="check"><input type="checkbox" checked={form.recordCalls} onChange={(e) => set({ recordCalls: e.target.checked })} /><span><strong>Record calls with staff</strong><br /><span className="muted small">Customers are told before they call and during the call. Please tell your staff too. Only you and the person who answered can listen.</span></span></label>
+          <Field label="Delete old calls after" hint="The words, recordings, messages and finished orders are deleted too, to protect your customers. Orders and messages you have not finished always stay.">{(p) => (
+            <select {...p} value={form.keepDays} onChange={(e) => set({ keepDays: Number(e.target.value) })}>
+              {[...new Set([30, 60, 90, 180, 365, form.keepDays])].filter(Boolean).sort((a, b) => a - b).map((d) => <option key={d} value={d}>{d === 365 ? '1 year' : `${d} days`}</option>)}
+              <option value={0}>Never</option>
+            </select>
+          )}</Field>
           <p className="small muted">Your shop can take {form.maxDailyCalls} calls a day. Ask AkashaVyom Labs if you need more.</p>
         </fieldset>
+        <TunePicker disabled={!isAdmin} ringTune={form.ringTune} callerTune={form.callerTune} onChange={set} />
       </Form>
       <section className="section">
         <h2>Put “Call us” on your website</h2>

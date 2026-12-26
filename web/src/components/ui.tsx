@@ -8,7 +8,7 @@ export function Brand({ to = '/', shop }: { to?: string; shop?: string }) {
   return (
     <Link to={to} className="brand">
       <img src={logo} alt="" />
-      <span className="brand-name">AkashaVyom Labs</span>
+      <span className="brand-words"><span className="brand-name">Dhwani</span><span className="brand-by">by AkashaVyom Labs</span></span>
       {shop && <span className="brand-shop">{shop}</span>}
     </Link>
   );

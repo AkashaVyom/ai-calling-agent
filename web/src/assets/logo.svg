@@ -1,10 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="110 110 688 688">
-  <defs><linearGradient id="g" x1="200" y1="150" x2="700" y2="760" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8be9fd"/><stop offset=".45" stop-color="#56b6ff"/><stop offset="1" stop-color="#356dff"/></linearGradient></defs>
-  <g fill="url(#g)">
-    <path d="M121 490A336 336 0 0 1 568 140C380 170 235 280 121 490Z"/>
-    <path d="M145 585C210 380 385 222 585 210C558 290 510 345 430 405C340 470 250 545 205 670A336 336 0 0 1 145 585Z"/>
-    <path d="M245 712C290 590 390 530 500 470C600 420 690 380 750 302A336 336 0 0 1 790 465C590 490 370 555 292 746A336 336 0 0 1 245 712Z"/>
-    <path d="M343 768C420 622 590 540 780 520A336 336 0 0 1 343 768Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="60 62 398 398">
+  <!-- Dhwani: a planet made of sound waves that spread from a small moon. -->
+  <defs>
+    <linearGradient id="g" x1="100" y1="90" x2="400" y2="450" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8be9fd"/><stop offset=".45" stop-color="#4f9dff"/><stop offset="1" stop-color="#8757d9"/></linearGradient>
+    <clipPath id="c"><circle cx="248" cy="272" r="182"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)" fill="none" stroke="url(#g)">
+    <circle cx="412" cy="112" r="106" stroke-width="46"/>
+    <circle cx="412" cy="112" r="182" stroke-width="52"/>
+    <circle cx="412" cy="112" r="265" stroke-width="60"/>
+    <circle cx="412" cy="112" r="374" stroke-width="102"/>
   </g>
-  <circle cx="690" cy="202" r="74" fill="#8be9fd"/>
+  <circle cx="412" cy="112" r="43" fill="#8be9fd"/>
 </svg>

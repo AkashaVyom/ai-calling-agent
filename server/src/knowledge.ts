@@ -90,7 +90,10 @@ export function searchKnowledge<P extends ProductFact, A extends AnswerFact>(que
 
 const DIGIT_BLOCKS = [0x0966, 0x0c66]; // Hindi and Telugu zero
 
-/** Accepts "+91 90000 00000", "०९०..." or "౯౦..." and returns plain digits, or null if it cannot be a phone number. */
+/**
+ * Indian phone numbers: "+91 90000 00000", "090000 00000", Hindi and Telugu digits all become the same 10 digits.
+ * Anything with too many or too few digits is refused, so the shop does not get a number it cannot call.
+ */
 export function cleanPhone(raw: string): string | null {
   const ascii = raw.normalize('NFKC').replace(/\p{Nd}/gu, (ch) => {
     const code = ch.codePointAt(0)!;
@@ -99,6 +102,6 @@ export function cleanPhone(raw: string): string | null {
   });
   if (/[^\d\s()+.-]/.test(ascii)) return null;
   const digits = ascii.replace(/\D/g, '');
-  if (digits.length < 10 || digits.length > 14) return null;
-  return ascii.trim().startsWith('+') ? `+${digits}` : digits;
+  if (ascii.trim().startsWith('+') && !digits.startsWith('91')) return null;
+  return /^(?:0|91|0091)?(\d{10})$/.exec(digits)?.[1] ?? null;
 }

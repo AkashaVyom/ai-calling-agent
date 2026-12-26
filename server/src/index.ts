@@ -1,4 +1,5 @@
 import { buildApp } from './app.js';
+import { startCleanup } from './cleanup.js';
 import { config } from './config.js';
 import { prisma } from './db.js';
 
@@ -10,6 +11,7 @@ httpServer.listen(config.PORT, () => {
     .recover()
     .then((count) => count > 0 && console.log(`Picked up ${count} call(s) that were open before the restart.`))
     .catch((err: Error) => console.error('Could not check open calls:', err.message));
+  startCleanup();
 });
 
 // Render sends SIGTERM before each new version. Open calls stay in the database for the next start.
