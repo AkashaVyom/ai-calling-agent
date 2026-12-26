@@ -279,7 +279,7 @@ dialog::backdrop { background: rgb(8 11 18 / 0.62); }
 .toast { position: fixed; z-index: 40; left: 50%; bottom: 28px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: var(--r); border: 1px solid var(--space-line); background: var(--space); color: #f8fafc; font-weight: 500; box-shadow: 0 12px 34px rgb(8 11 18 / 0.4); }
 
 /* ---------- landing and login ---------- */
-.landing { min-height: 100dvh; overflow-x: clip; background: radial-gradient(90% 80% at 12% 100%, #071436, transparent 70%), var(--space); color: #f8fafc; display: grid; grid-template-rows: auto 1fr auto; }
+.landing { min-height: min(100dvh, 900px); overflow-x: clip; background: radial-gradient(90% 80% at 12% 100%, #071436, transparent 70%), var(--space); color: #f8fafc; display: grid; grid-template-rows: auto 1fr; }
 .hero { width: min(1240px, 100%); margin: 0 auto; padding: 56px 24px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 32px; align-items: center; }
 .hero h1 { font-size: clamp(2.6rem, 1.5rem + 4.6vw, 4.7rem); line-height: 1.02; letter-spacing: -0.045em; }
 .hero h1 span { display: block; }
@@ -291,8 +291,6 @@ dialog::backdrop { background: rgb(8 11 18 / 0.62); }
 .eclipse { display: block; width: 112%; margin: 0 -6%; overflow: visible; }
 .eclipse text { fill: #e2eaf6; font: 500 13px var(--body); text-anchor: middle; }
 .landing .topbar.narrow .topbar-in { max-width: 1240px; }
-.landing .foot a { color: #b4c0d2; }
-.landing .foot { color: #7f8da3; }
 .auth { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; }
 .auth-main { display: grid; place-items: center; padding: 40px 20px; background: var(--soft); }
 .auth-box { width: min(430px, 100%); display: grid; gap: 22px; padding: 34px; background: var(--page); border: 1px solid var(--line); border-radius: var(--r-lg); }

@@ -1,0 +1,47 @@
+/* The first page: what comes under the planet. It is always light, like the AkashaVyom Labs website. */
+.landing .hero-more { display: block; min-height: 44px; margin-top: 14px; padding: 0; border: 0; background: none; color: #8ab8ff; font: 500 0.95rem var(--body); cursor: pointer; }
+.landing .hero-more:hover { text-decoration: underline; }
+
+.show, .show-foot { background: #f6f9ff; color: #45546d; font-size: 1rem; line-height: 1.6; }
+.show { display: grid; gap: 92px; padding: 84px max(24px, calc((100% - 1192px) / 2)) 92px; }
+.show section { min-width: 0; scroll-margin-top: 40px; }
+.show h2 { color: #06122e; font-size: clamp(1.75rem, 1.4rem + 1.3vw, 2.3rem); line-height: 1.15; letter-spacing: -0.03em; text-wrap: balance; }
+.show h2 + p { margin-top: 12px; }
+.show h3 { margin: 0 0 6px; color: #06122e; font-size: 1.12rem; line-height: 1.35; }
+.show p { max-width: 60ch; }
+
+.show-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; margin: 40px 0 0; padding: 0; list-style: none; counter-reset: step; }
+.show-steps li { position: relative; padding-top: 62px; counter-increment: step; }
+.show-steps li::before { content: counter(step); position: absolute; top: 0; left: 0; z-index: 1; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #2563eb; color: #fff; font: 600 1.05rem var(--head); }
+.show-steps li:not(:last-child)::after { content: ''; position: absolute; top: 20px; left: 54px; right: -20px; height: 2px; background: #c5d6f6; }
+
+.show-parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px 44px; margin-top: 36px; }
+.show-parts i { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 16px; border-radius: 10px; background: #e3ecfd; color: #1d4ed8; }
+
+.show-split { display: grid; grid-template-columns: 1fr 1.6fr; align-items: center; gap: 52px; }
+.show-split img { display: block; width: 100%; height: auto; border: 1px solid #d5dfef; border-radius: 14px; }
+
+.show-tunes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.show-tunes button { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 18px; border: 1px solid #c3cfe2; border-radius: 99px; background: #fff; color: #06122e; font: 500 0.95rem var(--body); cursor: pointer; }
+.show-tunes svg { color: #2563eb; }
+.show-tunes button:hover, .show-tunes button[aria-pressed='true'] { border-color: #2563eb; background: #e3ecfd; }
+
+.show-foot { border-top: 1px solid #d9e2f0; font-size: 0.9rem; }
+.show-foot > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; padding: 22px max(24px, calc((100% - 1192px) / 2)); }
+.show-foot nav { display: flex; gap: 20px; }
+.show-foot a { color: #1d4ed8; }
+
+@media (max-width: 960px) {
+  .show { gap: 68px; padding-top: 60px; padding-bottom: 68px; }
+  .show-steps, .show-parts { grid-template-columns: repeat(2, 1fr); }
+  .show-steps li:nth-child(2)::after { display: none; }
+  .show-split { grid-template-columns: minmax(0, 1fr); gap: 26px; }
+}
+@media (max-width: 600px) {
+  .show { padding-left: 20px; padding-right: 20px; }
+  .show-parts { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .show-steps { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .show-steps li { min-height: 96px; padding: 6px 0 26px 60px; }
+  .show-steps li:not(:last-child)::after, .show-steps li:nth-child(2)::after { display: block; top: 48px; bottom: 6px; left: 20px; right: auto; width: 2px; height: auto; }
+  .show-foot > div { padding-left: 20px; padding-right: 20px; }
+}
