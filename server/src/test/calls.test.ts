@@ -287,7 +287,7 @@ test('customer refreshes: the call goes on and they can come back', async () => 
   assert.equal((await get(c.id)).status, 'AI_ACTIVE');
 });
 
-test('staff refresh: they are told about the call and can rejoin; if they never return, the customer goes on with the AI', async () => {
+test('staff refresh: they are told about the call and can rejoin; if they never return, the customer is freed', async () => {
   const one = await s.staffOnline('one@alpha.test');
   const c = await s.call();
   const page = customer(c);
@@ -299,9 +299,8 @@ test('staff refresh: they are told about the call and can rejoin; if they never 
   await until(() => back.seen.state?.activeCall?.id === c.id, 'active call shown again');
   assert.equal((await s.api('POST', `/api/calls/${c.id}/staff/rejoin`, { token: one.token })).status, 200);
   back.close();
-  await until(() => page.seen.state?.phase === 'ai-joining', 'customer goes to the AI');
-  assert.equal(page.seen.state.again, true);
-  assert.equal((await get(c.id)).aiReason, 'staff_lost');
+  await until(() => page.seen.state?.phase === 'ended', 'customer freed');
+  assert.deepEqual([page.seen.state.reason, page.seen.state.offerForm], ['staff_left', true]);
 });
 
 test('a dropped live connection does not cut a call when the voice is still working', async () => {

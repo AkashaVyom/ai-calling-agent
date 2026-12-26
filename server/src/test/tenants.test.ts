@@ -151,7 +151,7 @@ test('a new shop from start to first call', async () => {
   assert.equal((await s.call('gamma')).res.status, 200);
 });
 
-test('blocking someone signs them out at once, and their customer goes to the AI', async () => {
+test('blocking someone signs them out at once and frees their customer', async () => {
   const one = await s.staffOnline('one@alpha.test');
   const c = await s.call();
   await s.api('POST', `/api/calls/${c.id}/staff/accept`, { token: one.token });
@@ -160,7 +160,7 @@ test('blocking someone signs them out at once, and their customer goes to the AI
   await until(() => !one.socket.connected, 'connection closed');
   assert.equal((await s.api('GET', '/api/shop/calls', { token: one.token })).status, 401);
   assert.equal((await s.api('POST', '/api/auth/login', { body: { email: 'one@alpha.test', password: 'password-1234' } })).status, 403);
-  assert.equal((await prisma.call.findUniqueOrThrow({ where: { id: c.id } })).status, 'AI_ACTIVE');
+  assert.equal((await prisma.call.findUniqueOrThrow({ where: { id: c.id } })).status, 'ENDED');
 });
 
 test('password guessing is slowed down, and errors do not leak internals', async () => {
@@ -220,7 +220,7 @@ test('adding products from a file: new ones added, same names updated, bad rows 
   const token = await s.login('admin@alpha.test');
   const row = (name: string, priceInr: unknown) => ({ name, category: 'New', priceInr, description: '', aliases: 'కొత్త' });
   const send = (rows: unknown, t = token) => s.api('POST', '/api/shop/products/import', { token: t, body: { rows } });
-  assert.deepEqual((await send([row('ALPHA teak sofa', 40000), row('Lamp', 500), row('Lamp', 550)])).data, { added: 1, updated: 1, problems: [] });
+  assert.deepEqual((await send([row('ALPHA teak sofa', 40000), row('Lamp', 500), row('Lamp', 550)])).data, { added: 1, updated: 1 });
   const mine = await prisma.product.findMany({ where: { shopId: shops.alpha.id }, orderBy: { priceInr: 'asc' } });
   assert.deepEqual(mine.map((p) => p.priceInr), [550, 40000]);
   assert.equal((await send([row('Good', 1), row('Bad', 'free')])).status, 400);

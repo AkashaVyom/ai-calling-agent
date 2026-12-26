@@ -48,6 +48,6 @@ export function useServerClock(serverNow: string | undefined, running: boolean):
 
 export function useTitle(title: string): void {
   useEffect(() => {
-    document.title = `${title} | Nirva`;
+    document.title = `${title} | Dhwani`;
   }, [title]);
 }

@@ -25,14 +25,6 @@ services:
         sync: false
       - key: AGENT_SHARED_SECRET
         sync: false
-      - key: BREVO_API_KEY
-        sync: false
-      - key: EMAIL_FROM
-        sync: false
-      - key: BRAND_PHONE
-        sync: false
-      - key: TELEGRAM_BOT_TOKEN
-        sync: false
       - key: AI_JOIN_TIMEOUT_SEC
         value: "30"
       - key: CALL_RATE_LIMIT_PER_10MIN

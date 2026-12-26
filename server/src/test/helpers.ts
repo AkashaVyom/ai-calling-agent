@@ -5,7 +5,6 @@ import { agentCallKey, hashPassword } from '../auth.js';
 import { prisma } from '../db.js';
 import type { EngineTimings } from '../engine.js';
 import type { Media } from '../livekit.js';
-import { PermanentProblem, type Email, type Outside } from '../outside.js';
 
 if (!/test/.test(process.env.DATABASE_URL ?? '')) {
   throw new Error('These tests delete data. Use a separate database with "test" in its name.');
@@ -32,12 +31,6 @@ export class FakeMedia implements Media {
   async createToken({ identity }: { identity: string }) {
     return { token: `token-for-${identity}`, serverUrl: 'ws://fake' };
   }
-  async removePerson(room: string, identity: string) {
-    this.leave(room, identity);
-  }
-  async removeAgents(room: string) {
-    for (const [id, isAgent] of this.rooms.get(room) ?? []) if (isAgent) this.rooms.get(room)!.delete(id);
-  }
   async sendAgent(room: string, metadata: Record<string, string>) {
     if (this.failAgent) throw new Error('fake agent outage');
     this.sent.push({ room, metadata });
@@ -47,42 +40,6 @@ export class FakeMedia implements Media {
   }
   leave(room: string, identity: string) {
     this.rooms.get(room)?.delete(identity);
-  }
-}
-
-/** Pretend Brevo, Telegram and phones. Nothing ever leaves this computer. */
-export class FakeOutside implements Outside {
-  emailOn = true;
-  telegramOn = true;
-  emails: Email[] = [];
-  telegrams: Array<{ chatId: string; text: string }> = [];
-  pushes: Array<{ endpoint: string; payload: Record<string, unknown> }> = [];
-  groups = new Map<string, { id: string; name: string }>();
-  goneDevices = new Set<string>();
-  emailDown = false;
-  telegramDown = false;
-  async sendEmail(email: Email) {
-    if (this.emailDown) throw new Error('fake outage');
-    if (email.to.startsWith('wrong@')) throw new PermanentProblem('no such address');
-    this.emails.push(email);
-  }
-  async sendTelegram(chatId: string, text: string) {
-    if (this.telegramDown) throw new Error('fake outage');
-    this.telegrams.push({ chatId, text });
-  }
-  async telegramBotName() {
-    return 'nirva_test_bot';
-  }
-  async findTelegramChat(code: string) {
-    return this.groups.get(code) ?? null;
-  }
-  async push(device: { endpoint: string }, payload: Record<string, unknown>): Promise<'ok' | 'gone'> {
-    if (this.goneDevices.has(device.endpoint)) return 'gone';
-    this.pushes.push({ endpoint: device.endpoint, payload });
-    return 'ok';
-  }
-  codeFor(to: string) {
-    return this.emails.filter((e) => e.to === to).map((e) => /^(\d{6}) is your code/.exec(e.subject)?.[1]).filter(Boolean).at(-1)!;
   }
 }
 
@@ -98,11 +55,10 @@ export async function until<T>(check: () => T | Promise<T>, what: string, ms = 4
   }
 }
 
-export async function startServer(timings: Partial<EngineTimings> = {}, media = new FakeMedia(), outside = new FakeOutside()) {
+export async function startServer(timings: Partial<EngineTimings> = {}, media = new FakeMedia()) {
   const built = buildApp({
     media,
-    outside,
-    timings: { pushMs: 80, pushAnswerMs: 250, aiLeaveMs: 200, aiJoinMs: 600, maxDurationSec: 60, graceMs: 150, monitorMs: 60_000, recoverMs: 100, ...timings },
+    timings: { aiJoinMs: 600, maxDurationSec: 60, graceMs: 150, monitorMs: 60_000, recoverMs: 100, ...timings },
   });
   await new Promise<void>((resolve) => built.httpServer.listen(0, resolve));
   const url = `http://127.0.0.1:${(built.httpServer.address() as AddressInfo).port}`;
@@ -153,8 +109,8 @@ export async function startServer(timings: Partial<EngineTimings> = {}, media = 
     return { token, ...page };
   }
 
-  async function call(slug = 'alpha', extra: Record<string, unknown> = {}) {
-    const res = await api('POST', '/api/calls/start', { body: { shopSlug: slug, ...extra } });
+  async function call(slug = 'alpha') {
+    const res = await api('POST', '/api/calls/start', { body: { shopSlug: slug } });
     if (res.status !== 200) return { res, id: '', key: '', room: '' };
     const id = res.data.callId as string;
     const room = (await prisma.call.findUniqueOrThrow({ where: { id } })).roomName;
@@ -162,11 +118,10 @@ export async function startServer(timings: Partial<EngineTimings> = {}, media = 
   }
 
   return {
-    ...built, url, api, open, login, staffOnline, call, media, outside,
+    ...built, url, api, open, login, staffOnline, call, media,
     async stop() {
       sockets.forEach((s) => s.disconnect());
       built.engine.stop();
-      built.jobs.stop();
       await built.io.close();
       await wait(30);
     },

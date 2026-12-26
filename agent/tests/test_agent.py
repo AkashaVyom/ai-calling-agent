@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 import voice_provider
-from conversation import GREETING, build_instructions, choose_greeting
+from conversation import build_instructions
 from main import handle_call
 from server_client import ServerClient
 from fake_voice import FakeModel, SessionWithoutRoom
@@ -46,10 +46,6 @@ class FakeServer:
             return httpx.Response(200, json={"ok": True, "items": body["items"], "totalInr": 84000})
         if name == "order":
             return httpx.Response(200, json={"ok": True, "orderNumber": 101, "totalInr": 84000})
-        if name == "ticket":
-            return httpx.Response(200, json={"ok": True, "ticketNumber": 1042})
-        if name == "email-status":
-            return httpx.Response(200, json={"ok": True, "verified": True, "codeSent": True})
         return httpx.Response(200, json={"ok": True, "saved": body})
 
     def client(self, *args):
@@ -67,7 +63,7 @@ def _no_room(monkeypatch):
     monkeypatch.setattr(voice_provider, "AgentSession", SessionWithoutRoom)
 
 
-def run(server, model, act=None, start_timeout=3.0, room=None):
+def run(server, model, act=None, start_timeout=3.0):
     async def go():
         async def connect():
             pass
@@ -76,7 +72,7 @@ def run(server, model, act=None, start_timeout=3.0, room=None):
             return await voice_provider.run_voice_session(model=model, start_timeout=start_timeout, **kwargs)
 
         task = asyncio.create_task(
-            handle_call(room, json.dumps({"callId": "c1", "callKey": "key-1"}), connect, voice=voice, make_client=server.client)
+            handle_call(None, json.dumps({"callId": "c1", "callKey": "key-1"}), connect, voice=voice, make_client=server.client)
         )
         if act:
             await act(model, server)
@@ -122,7 +118,7 @@ def test_a_whole_call_lookup_order_goodbye():
 
     async def act(model, server):
         await until(lambda: "ready" in server.names(), "ready")
-        assert model.tools_seen == ["check_email", "check_order", "end_call", "open_email_box", "open_ticket", "save_message", "save_order_request", "search_shop_info", "show_product"]
+        assert model.tools_seen == ["check_order", "end_call", "save_message", "save_order_request", "search_shop_info"]
         await until(lambda: ("ai", "నమస్తే. Hello.") in server.lines(), "greeting saved")
         model.live.customer_says("సోఫా ధర ఎంత?")
         await until(lambda: ("ai", "Forty two thousand rupees.") in server.lines(), "price")
@@ -146,84 +142,6 @@ def test_a_whole_call_lookup_order_goodbye():
     assert server.names()[-1] == "finished" and "failed" not in server.names()
     ids = [line["id"] for n, b in server.seen if n == "transcript" for line in b["lines"]]
     assert len(ids) == len(set(ids))
-
-
-class FakeRoom:
-    def __init__(self):
-        self.listeners = []
-
-    def on(self, _event, callback):
-        self.listeners.append(callback)
-
-    def off(self, _event, callback):
-        self.listeners.remove(callback)
-
-    def joins(self, identity):
-        for callback in list(self.listeners):
-            callback(type("Person", (), {"identity": identity})())
-
-
-def test_a_person_joins_and_the_ai_says_goodbye_and_leaves():
-    room = FakeRoom()
-
-    async def act(model, server):
-        await until(lambda: "ready" in server.names(), "ready")
-        room.joins("customer-c1")  # The customer came back after a refresh. Nothing changes.
-        await asyncio.sleep(0.2)
-        assert room.listeners
-        room.joins("staff-7")
-        room.joins("staff-7")
-
-    server = FakeServer()
-    assert run(server, FakeModel(lambda _, text: "Someone from the shop is here. Goodbye." if "has joined the call" in text else "Hello."), act, room=room) == "handed_over"
-    assert [t for _, t in server.lines()].count("Someone from the shop is here. Goodbye.") == 1
-    assert not {"finished", "failed"} & set(server.names()) and room.listeners == []
-
-
-def test_ticket_and_email_box():
-    results = []
-
-    def script(kind, text):
-        if kind == "tool_result":
-            results.append(text)
-            return f"Answer {len(results)}"
-        return {
-            "leg broken": {"tool": "open_ticket", "args": {"problem": "Sofa leg broken", "customer_name": "Test", "phone": "9000000000"}},
-            "email": {"tool": "open_email_box", "args": {"spoken_email": "a@b.test"}},
-            "typed it": {"tool": "check_email", "args": {}},
-            "show me": {"tool": "show_product", "args": {"product": "Teak Sofa"}},
-            "bye": {"tool": "end_call", "args": {}},
-        }.get(text, "Hello." if kind == "instruction" else None)
-
-    async def act(model, server):
-        await until(lambda: "ready" in server.names(), "ready")
-        for n, text in enumerate(("leg broken", "email", "typed it", "show me"), 1):
-            model.live.customer_says(text)
-            await until(lambda n=n: ("ai", f"Answer {n}") in server.lines(), text)
-        model.live.customer_says("bye")
-
-    server = FakeServer()
-    assert run(server, FakeModel(script), act) == "ai_finished"
-    seen = dict(server.seen)
-    assert seen["ticket"]["problem"] == "Sofa leg broken" and seen["ticket"]["id"]
-    assert seen["email-box"] == {"email": "a@b.test"}
-    assert seen["show-product"] == {"product": "Teak Sofa"}
-    assert "1042" in results[0] and "not say it" in results[1] and '"verified": true' in results[2].replace("True", "true").replace("'", '"')
-
-
-def test_the_first_words_fit_the_situation():
-    assert choose_greeting(CONTEXT) == GREETING
-    assert "Teak Sofa" in choose_greeting({**CONTEXT, "askedAbout": {"name": "Teak Sofa"}})
-    assert "connection to the staff was lost" in choose_greeting({**CONTEXT, "reason": "staff_lost"})
-    assert "Do not greet again" in choose_greeting({**CONTEXT, "reason": "staff_lost", "again": True})
-
-
-def test_offers_stock_email_and_earlier_words_in_the_instructions():
-    sofa = {**CONTEXT["products"][0], "freeStock": 3, "hasPhotos": True, "offers": ["Offer price Rs 38,000 each for 2 or more, until 31 December"], "stockNote": "Not counted lately. The shop will confirm the stock."}
-    text = build_instructions({**CONTEXT, "products": [sofa], "askedAbout": sofa, "emailOn": True, "earlier": [{"role": "customer", "text": "I want two"}]})
-    for part in ("in stock, 3 free. Offer price Rs 38,000", "Not counted lately", "Has photos", "called from the page", "They TYPE it on the screen", "Customer: I want two", "call open_ticket"):
-        assert part in text, part
-    assert "open_email_box" not in build_instructions(CONTEXT) and "<earlier>" not in build_instructions(CONTEXT)
 
 
 def test_google_understands_every_tool():

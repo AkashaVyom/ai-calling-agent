@@ -63,7 +63,7 @@ export function CallsPage() {
                     <Mark tone={tone} />
                     <div className="grow">
                       <p className="item-title">{label}</p>
-                      <p className="item-text">{[c.productName ? `About ${c.productName}` : c.customerName, detail, c._count.requests > 0 && (c._count.requests === 1 ? 'Left a request' : `Left ${c._count.requests} requests`)].filter(Boolean).join('. ')}</p>
+                      <p className="item-text">{[c.customerName, detail, c._count.requests > 0 && (c._count.requests === 1 ? 'Left a request' : `Left ${c._count.requests} requests`)].filter(Boolean).join('. ')}</p>
                     </div>
                     <div className="item-side"><p>{formatWhen(c.createdAt)}</p><p className="num">{length(c)}</p></div>
                   </Link>
@@ -95,25 +95,23 @@ export function CallDetailPage({ id }: { id: string }) {
     <>
       {back}
       <div className="page-head">
-        <div className="row"><Mark tone={tone} /><div><h1>{label}</h1><p>{[call.productName ? `About ${call.productName}` : call.customerName, formatWhen(call.createdAt), length(call) && `${length(call)} long`, detail, `Call ID ${callCode(call.id)}`].filter(Boolean).join('. ')}</p></div></div>
+        <div className="row"><Mark tone={tone} /><div><h1>{label}</h1><p>{[call.customerName, formatWhen(call.createdAt), length(call) && `${length(call)} long`, detail, `Call ID ${callCode(call.id)}`].filter(Boolean).join('. ')}</p></div></div>
         <div className="row">
         {canOrder && <button className="btn compact" onClick={() => setOrdering(true)}><ShoppingBag size={17} strokeWidth={1.7} />{order ? 'Edit order' : 'Create order'}</button>}
         {user.role === 'ADMIN' && tone !== 'live' && <button className="btn compact danger-quiet" onClick={() => setAsking(true)}><Trash2 size={17} strokeWidth={1.6} />Delete</button>}
         </div>
       </div>
       {call.requests.length > 0 && <section style={{ marginBottom: 40 }}><h2 style={{ marginBottom: 14 }}>Requests from this call</h2><ul className="list">{call.requests.map((r) => <RequestRow key={r.id} request={r} onDone={reload} showCall={false} />)}</ul></section>}
-      {call.tickets.length > 0 && <section style={{ marginBottom: 40 }}><h2 style={{ marginBottom: 14 }}>Tickets from this call</h2><ul className="list">{call.tickets.map((t) => <li key={t.id}><Link className="item" to="/app/tickets"><div className="grow"><p className="item-title">Ticket {t.number}</p><p className="item-text">{t.problem}</p></div></Link></li>)}</ul></section>}
-      {(call.answeredBy || call.hasRecording) && (
-        <div style={{ marginBottom: 36 }}>
+      {call.answeredBy ? (
+        <>
           <h2 style={{ marginBottom: 14 }}>Recording</h2>
           {call.recordings.length > 0
             ? <div className="stack">{call.recordings.map((r, i) => <RecordingPlayer key={r.id} callId={call.id} recordingId={r.id} label={call.recordings.length > 1 ? `Play part ${i + 1}` : 'Play recording'} />)}</div>
             : <p className="muted">{call.hasRecording ? 'Only the shop admin and the person who answered can listen.' : 'This call was not recorded.'}</p>}
-        </div>
-      )}
-      {(!call.answeredBy || call.transcript.length > 0) && (
+        </>
+      ) : (
         <>
-          <h2 style={{ marginBottom: 18 }}>{call.answeredBy ? 'What was said to the AI' : 'What was said'}</h2>
+          <h2 style={{ marginBottom: 18 }}>What was said</h2>
           {call.transcript.length > 0 ? (
             <ul className="talk">
               {call.transcript.map((line) => (

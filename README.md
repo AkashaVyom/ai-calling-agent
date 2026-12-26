@@ -1,6 +1,6 @@
-# Nirva, by AkashaVyom Labs
+# Dhwani, by AkashaVyom Labs
 
-Nirva answers calls for shops.
+Dhwani (ధ్వని) means sound. It answers calls for shops.
 
 Customers tap **Call us** on a shop's website. The shop's online staff ring first. The first person to accept gets the call. If nobody can answer, an AI assistant helps in Telugu, Hindi or English and saves orders and messages for the shop. If the AI cannot join, the customer gets a message form.
 
@@ -98,15 +98,7 @@ On Linux, Mac or WSL you can run it on your computer instead: `cd agent`, then `
 4. **Cloudflare Workers:** connect the repository, production branch `main`, root directory `web`, build command `npm run build`, deploy command `npx wrangler deploy`. The server address is in `web/.env.production`. Then set `WEB_ORIGIN` on Render to the website address.
 5. **LiveKit Cloud:** set the agent's `SERVER_URL` to your Render address and deploy it.
 
-## F. Telegram and email (both optional)
-
-**Telegram:** in Telegram, open @BotFather, send `/newbot` and follow the steps. Put the token in Render as `TELEGRAM_BOT_TOKEN`. Then each shop admin opens Settings, *Telegram group*, and adds the bot to the staff group. Use this bot for nothing else.
-
-**Email:** make an account at brevo.com. Add and verify a sender, then make an API key. In Render set `BREVO_API_KEY` and `EMAIL_FROM` (the verified sender). If Brevo refuses the server's address, allow it in Brevo under *Authorized IPs*. For real customers use your own domain as the sender. Without one, Brevo changes the sender's address, and more emails land in spam.
-
-**Phone notifications** need no setup. Each person taps *Turn on* on the Today page, on their own phone. On an iPhone, first add Nirva to the Home Screen. A login lasts 12 hours, so log in once at the start of the day.
-
-## G. Your logo
+## F. Your logo
 
 The logo is `web/src/assets/logo.svg`. Replace that file, with the same name, to change it everywhere.
 
@@ -118,18 +110,6 @@ The logo is `web/src/assets/logo.svg`. Replace that file, with the same name, to
 - **Order summary:** the customer sees the order on the call page as soon as it is saved. When the call ends, a PDF downloads by itself, unless they untick it. The AI and the staff tell the customer first.
 - **Orders by staff:** *Create order* is on the call panel and on every call's page. The order belongs to that call and carries its Call ID.
 - **Recordings:** made in the staff member's browser and stored in the database, about 0.2 MB a minute. Only the shop admin and the person who answered can listen.
-- **Product photos:** up to 5 for each product. The browser makes them small first, and hidden data such as the place is removed. Customers see them on the call page. During a call, the AI or the staff can open a product on the customer's screen.
-- **Receipts:** the PDF and the order emails end with 3 more products of the shop and the mark *Nirva by AkashaVyom Labs*. Tapping a product opens its call page. The shop can switch the products off, and choose which come first. Set `BRAND_PHONE` on Render to show your own phone number in the mark.
-- **Alerts:** new orders, missed calls, messages, tickets and bulk orders, by Telegram and email. Telegram never shows a customer's name or number. An alert that cannot be sent is tried again for some hours.
-- **Customer email:** optional. The customer types the address and a 6-digit code on the call page. Only a confirmed address gets order emails: received, confirmed and cancelled, with the PDF. It works the same for AI orders and staff orders.
-- **Join an AI call:** staff see the last words of every running AI call and can take it over. The AI says goodbye and leaves.
-- **Product calls and QR codes:** every product has its own link, button and QR code. Staff and the AI see which product the customer means.
-- **Attendance:** punch in within 100 m of the shop, break, punch out, and an automatic end at closing time. Only the distance is saved. An admin can correct a record with a reason, and the old times stay visible.
-- **Counted stock:** optional for each product. Confirming an order keeps its pieces, cancelling gives them back, delivery takes them out. Every change shows who, when and why.
-- **Offers:** a new price or a percentage, from a quantity, between two days. The server works out every price for the AI, the staff and the order form.
-- **Tickets:** complaints and repairs with a number, a person and a due time. Only a person can solve one.
-- **Reminders:** after 30 minutes for the staff group, and 30 minutes later for the owner too, while the shop is open.
-- **Files:** products (with stock), offers and answers from Excel or CSV. Orders as a CSV file for the admin.
 - **Products:** add up to 1,000 at a time from an Excel (.xlsx) or CSV file. A product with the same name is updated. Any staff member can change *In stock* and *Out of stock*.
 - **Music:** choose what staff hear when a call comes, and what customers hear while they wait. Six tunes are built in. A shop can add up to five of its own files, 2 MB each. Use only music you may use.
 - **Old calls:** deleted after 90 days unless the shop chooses another time. The words, recordings, messages and finished orders go too. Unfinished orders and messages always stay. The clean-up runs when the server starts and once a day.
@@ -147,9 +127,6 @@ Customer calls
 ```
 
 - Each step is saved in the database, so a server restart does not lose a call.
-- If a staff member's connection is lost, the other free staff ring, then the AI. If the AI stops, a new one reads the saved words and goes on. If that fails too, the message form opens.
-- If the dashboard is closed, the phone gets a notification every 5 seconds until someone answers. If no phone reports back in 10 seconds, the AI takes the call.
-- After three untouched calls in a row, a person is set to offline.
 - After a refresh, both the customer and the staff member can come back to the call.
 - If one side really leaves, the call ends by itself.
 - Calls with staff are recorded if the shop leaves this on. The customer is told before calling and during the call; without that notice nothing is recorded. AI calls are saved as text, and the AI says so.
@@ -173,11 +150,10 @@ The server tests **delete data**, so they run only on a database with `test` in 
 
 ## Before real customers use it
 
-- **Paid plans.** Render's free server sleeps after 15 minutes, so the first customer waits about a minute. While it sleeps, reminders and other late alerts wait until someone opens Nirva or calls. LiveKit's free AI also needs time to wake up. Google's free plan may use the calls.
+- **Paid plans.** Render's free server sleeps after 15 minutes, so the first customer waits about a minute. LiveKit's free AI also needs time to wake up. Google's free plan may use the calls.
 - **One server only.** Live connections are kept by one server. Running several needs Redis.
 - **Your own domain.** Then logins can use safer cookies. Today the login is kept in the browser tab.
 - **Rules about recording.** Ask a legal adviser what your privacy page and your staff agreements must say about recorded calls.
-- **Space.** Recordings and photos fill the database. One photo needs about 0.1 to 0.3 MB. Neon's free plan is small, so watch it, choose a shorter time for old calls, or move to a bigger plan.
-- **Rules about staff location.** Tell your staff what is checked and why, and get their agreement before you turn on attendance.
+- **Space.** Recordings fill the database. Neon's free plan is small, so watch it, choose a shorter time for old calls, or move to a bigger plan.
 - **Rules about customer data.** Decide how long to keep calls, and add a privacy page. An admin can delete a call today.
 - **Backups and alerts.**

@@ -3,19 +3,13 @@ import { Empty } from './components/ui';
 import { ApiError, api, getToken, messageOf, setToken, type User } from './lib/api';
 import { Link, navigate, usePath } from './lib/router';
 import { useTitle } from './lib/hooks';
-import { turnOffPush } from './lib/push';
-import { FirstPasswordPage, LoginPage, PasswordForm } from './pages/AuthPages';
+import { FirstPasswordPage, LandingPage, LoginPage, PasswordForm } from './pages/AuthPages';
 import { CallDetailPage, CallsPage } from './pages/CallsPage';
-import { AttendancePage } from './pages/AttendancePage';
-import { ConfirmEmailPage } from './pages/ConfirmEmailPage';
 import { CustomerCallPage } from './pages/CustomerCallPage';
 import { AnswersPage, ProductsPage } from './pages/KnowledgePages';
-import { LandingPage } from './pages/IntroPage';
-import { OffersPage } from './pages/OffersPage';
 import { PlatformPage } from './pages/PlatformPage';
 import { RequestsPage } from './pages/RequestsPage';
 import { SettingsPage } from './pages/SettingsPage';
-import { TicketsPage } from './pages/TicketsPage';
 import { TeamPage } from './pages/TeamPage';
 import { TodayPage } from './pages/TodayPage';
 import { Shell } from './staff/Shell';
@@ -68,7 +62,6 @@ function SignedInArea({ path }: { path: string }) {
   }, [load]);
 
   const logout = useCallback(async () => {
-    await turnOffPush().catch(() => {}); // Before the login ends, so this phone does not ring for someone who left.
     await api('POST', '/auth/logout').catch(() => {});
     setToken(null);
     setUser(null);
@@ -92,7 +85,6 @@ function SignedInArea({ path }: { path: string }) {
   const detail = path.match(/^\/app\/calls\/([^/]+)$/);
   const page = detail ? <CallDetailPage key={detail[1]} id={detail[1]!} /> : {
     '/app': <TodayPage />, '/app/calls': <CallsPage />, '/app/requests': <RequestsPage />, '/app/products': <ProductsPage />,
-    '/app/tickets': <TicketsPage />, '/app/offers': <OffersPage />, '/app/attendance': <AttendancePage />,
     '/app/answers': <AnswersPage />, '/app/team': <TeamPage />, '/app/settings': <SettingsPage onSaved={() => void load()} />,
     '/app/password': <PasswordPage onChanged={async () => { await load(); navigate('/app'); }} />,
   }[path] ?? <NotFound to="/app" />;
@@ -108,7 +100,6 @@ export function App() {
   if (path === '/') return <LandingPage />;
   const call = path.match(/^\/call\/([^/]+)$/);
   if (call) return <CustomerCallPage key={call[1]} slug={call[1]!} />;
-  if (path === '/confirm-email') return <ConfirmEmailPage />;
   if (path === '/login' || path === '/platform' || path.startsWith('/app')) return <SignedInArea path={path} />;
   return <NotFound to="/" />;
 }

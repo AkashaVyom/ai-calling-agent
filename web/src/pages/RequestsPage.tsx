@@ -4,17 +4,16 @@ import { Empty, Loading } from '../components/ui';
 import { api, messageOf, type OrderStage, type ShopRequest } from '../lib/api';
 import { formatRupees, formatWhen } from '../lib/format';
 import { useData, useTitle } from '../lib/hooks';
-import { callCode, downloadOrderPdf, type OrderSummary } from '../lib/orderPdf';
+import { callCode, downloadOrderPdf } from '../lib/orderPdf';
 import { Link } from '../lib/router';
 import { useLive, useShopChanges } from '../staff/StaffLive';
-import { ExportOrders } from './ExportOrders';
 
 const STAGES: Array<[OrderStage, string]> = [['NEW', 'New'], ['CALLED', 'Called'], ['CONFIRMED', 'Confirmed'], ['DELIVERED', 'Delivered'], ['CANCELLED', 'Cancelled']];
 
 export function RequestRow({ request: r, onDone, showCall = true }: { request: ShopRequest; onDone: () => Promise<void>; showCall?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const change = async (body: { stage: OrderStage } | { status: 'OPEN' | 'DONE' } | { take: boolean }) => {
+  const change = async (body: { stage: OrderStage } | { status: 'OPEN' | 'DONE' }) => {
     setBusy(true);
     setError(null);
     try {
@@ -22,16 +21,18 @@ export function RequestRow({ request: r, onDone, showCall = true }: { request: S
       await onDone();
     } catch (err) {
       setError(messageOf(err));
-      await onDone().catch(() => {});
     }
     setBusy(false);
   };
   const { user } = useLive();
+  const [phone, setPhone] = useState<string | null>(null);
   const order = r.type === 'ORDER';
   const savePdf = async () => {
     setError(null);
     try {
-      await downloadOrderPdf((await api<{ order: OrderSummary }>('GET', `/shop/requests/${r.id}/receipt`)).order);
+      const shopPhone = phone ?? (await api<{ shop: { phone: string } }>('GET', '/shop/settings')).shop.phone;
+      setPhone(shopPhone);
+      await downloadOrderPdf({ ...r, orderNo: r.orderNo!, updatedAt: r.createdAt, shop: { name: user.shop!.name, slug: user.shop!.slug, phone: shopPhone } });
     } catch (err) {
       setError(messageOf(err));
     }
@@ -48,9 +49,8 @@ export function RequestRow({ request: r, onDone, showCall = true }: { request: S
           <div className="row" style={{ flexWrap: 'nowrap' }}>
             <span className="mark ai" aria-hidden="true"><ShoppingBag size={19} strokeWidth={1.6} /></span>
             <div>
-              <p className="item-title">Order {r.orderNo} {r.bulk && <span className="tag bulk">Bulk</span>} <span className="item-text" style={{ fontWeight: 400 }}>Call {callCode(r.callId)}</span></p>
+              <p className="item-title">Order {r.orderNo} <span className="item-text" style={{ fontWeight: 400 }}>Call {callCode(r.callId)}</span></p>
               <p className="item-text">{who}{r.handledBy && r.stage !== 'NEW' && `. Last changed by ${r.handledBy.name}`}</p>
-              {r.email && <p className="item-text">{r.email.address}, {!r.email.verified ? 'email not verified' : { none: 'email verified', waiting: 'email verified, sending', sent: 'email sent', failed: 'email verified, but it could not be sent' }[r.email.state]}</p>}
             </div>
           </div>
           <div className="item-actions">
@@ -64,7 +64,7 @@ export function RequestRow({ request: r, onDone, showCall = true }: { request: S
         <table className="order-items">
           <tbody>
             {r.items.map((i) => (
-              <tr key={i.id}><td>{i.quantity} × {i.name}{i.offerText && <span className="offer-text">{i.offerText}</span>}</td><td>{i.priceInr === null ? <span className="muted">Price not saved</span> : <>{i.quantity > 1 && <span className="muted">{formatRupees(i.priceInr)} each </span>}{formatRupees(i.priceInr * i.quantity)}</>}</td></tr>
+              <tr key={i.id}><td>{i.quantity} × {i.name}</td><td>{i.priceInr === null ? <span className="muted">Price not saved</span> : <>{i.quantity > 1 && <span className="muted">{formatRupees(i.priceInr)} each </span>}{formatRupees(i.priceInr * i.quantity)}</>}</td></tr>
             ))}
           </tbody>
           {!noPrice && r.totalInr !== null && <tfoot><tr><th scope="row">Total</th><td>{formatRupees(r.totalInr)}</td></tr></tfoot>}
@@ -79,13 +79,11 @@ export function RequestRow({ request: r, onDone, showCall = true }: { request: S
         <span className={`mark ${r.type === 'CALLBACK' ? 'staff' : 'ai'}`} aria-hidden="true"><MessageSquareText size={19} strokeWidth={1.6} /></span>
         <div className="grow">
           <p className="item-title">{r.message}</p>
-          <p className="item-text">{who}{r.type === 'MESSAGE' && ', told to AI'}{r.status === 'DONE' && r.handledBy && `. Done by ${r.handledBy.name}`}{r.status === 'OPEN' && r.handledBy && `. ${r.handledById === user.id ? 'You have' : `${r.handledBy.name} has`} it`}</p>
+          <p className="item-text">{who}{r.type === 'MESSAGE' && ', told to AI'}{r.status === 'DONE' && r.handledBy && `. Done by ${r.handledBy.name}`}</p>
           {problem}
         </div>
         <div className="item-actions">
           {seeCall}
-          {r.status === 'OPEN' && !r.handledById && <button className="btn compact" disabled={busy} onClick={() => void change({ take: true })}>I will do it</button>}
-          {r.status === 'OPEN' && r.handledById === user.id && <button className="btn compact" disabled={busy} onClick={() => void change({ take: false })}>Give back</button>}
           <button className="btn compact" disabled={busy} onClick={() => void change({ status: r.status === 'OPEN' ? 'DONE' : 'OPEN' })}>{r.status === 'OPEN' ? 'Mark done' : 'Open again'}</button>
         </div>
       </div>
@@ -95,13 +93,12 @@ export function RequestRow({ request: r, onDone, showCall = true }: { request: S
 
 export function RequestsPage() {
   useTitle('Requests');
-  const isAdmin = useLive().user.role === 'ADMIN';
   const [status, setStatus] = useState<'OPEN' | 'DONE'>('OPEN');
   const { data, error, reload } = useData<{ requests: ShopRequest[] }>(`/shop/requests?status=${status}`);
   useShopChanges(['requests'], reload);
   return (
     <>
-      <div className="page-head"><div><h1>Requests</h1><p>The AI never confirms an order. Call the customer, then change the step. Delivered and cancelled orders move to Finished.</p></div>{isAdmin && <ExportOrders />}</div>
+      <div className="page-head"><div><h1>Requests</h1><p>The AI never confirms an order. Call the customer, then change the step. Delivered and cancelled orders move to Finished.</p></div></div>
       <div className="tabs">
         <button aria-pressed={status === 'OPEN'} onClick={() => setStatus('OPEN')}>Open</button>
         <button aria-pressed={status === 'DONE'} onClick={() => setStatus('DONE')}>Finished</button>

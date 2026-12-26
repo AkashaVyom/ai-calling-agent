@@ -27,7 +27,7 @@ export class Live {
     this.io.to(`user:${userId}`).emit(event, data);
   }
   /** Tells open pages of ONE shop to load fresh data. No customer details are sent here. */
-  shopChanged(shopId: string, what: 'calls' | 'requests' | 'team' | 'ai' | 'tickets' | 'products'): void {
+  shopChanged(shopId: string, what: 'calls' | 'requests' | 'team'): void {
     this.io.to(`shop:${shopId}`).emit('shop:changed', { what });
   }
   disconnectUser(userId: string): void {

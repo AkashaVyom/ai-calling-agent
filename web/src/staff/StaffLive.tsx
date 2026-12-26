@@ -2,7 +2,6 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useR
 import { io, type Socket } from 'socket.io-client';
 import { api, getToken, messageOf, serverUrl, type User } from '../lib/api';
 import { CallRecorder } from '../lib/recorder';
-import { refreshPush } from '../lib/push';
 import { playTune, unlockSound } from '../lib/tunes';
 import { askForMicrophone, describeMicError, useVoice } from '../lib/voice';
 
@@ -10,8 +9,8 @@ export interface StaffState {
   sequence: number;
   now: string;
   isOnline: boolean;
-  activeCall: { id: string; customerName: string | null; productName: string | null; tookOver: boolean; answeredAt: string; endsAt: string } | null;
-  ringing: Array<{ id: string; customerName: string | null; productName: string | null; again: boolean; ringEndsAt: string }>;
+  activeCall: { id: string; customerName: string | null; answeredAt: string; endsAt: string } | null;
+  ringing: Array<{ id: string; customerName: string | null; ringEndsAt: string }>;
 }
 interface Access { callId: string; token: string; serverUrl: string; record: boolean }
 
@@ -27,7 +26,6 @@ interface Live {
   setOnline: (online: boolean) => void;
   turnOnSound: () => void;
   accept: (callId: string) => Promise<void>;
-  takeOver: (callId: string) => Promise<void>;
   decline: (callId: string) => Promise<void>;
   rejoin: () => Promise<void>;
   end: () => Promise<void>;
@@ -73,15 +71,12 @@ export function StaffLive({ user, children }: { user: User; children: ReactNode 
       else if (!live.active) window.setTimeout(() => live.connect(), 3000);
     });
     live.on('staff:state', (next: StaffState) => setState((old) => (old && old.sequence > next.sequence ? old : next)));
-    live.on('staff:notice', ({ text }: { text: string }) => setError(text));
     live.on('shop:changed', ({ what }: { what: string }) => listeners.current.forEach((listener) => listener(what)));
     return () => {
       live.disconnect();
       socket.current = null;
     };
   }, []);
-
-  useEffect(() => { void refreshPush().catch(() => {}); }, []);
 
   // Ring for the oldest waiting call, also after a refresh or reconnect.
   const ringTune = user.shop?.ringTune ?? 'veena';
@@ -193,7 +188,6 @@ export function StaffLive({ user, children }: { user: User; children: ReactNode 
       if (!ringingId) preview();
     },
     accept: (callId) => join(() => api<Access>('POST', `/calls/${callId}/staff/accept`)),
-    takeOver: (callId) => join(() => api<Access>('POST', `/calls/${callId}/staff/take-over`)),
     rejoin: () => join(() => api<Access>('POST', `/calls/${activeId}/staff/rejoin`)),
     async decline(callId) {
       setError(null);

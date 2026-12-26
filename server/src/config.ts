@@ -22,17 +22,6 @@ const envSchema = z.object({
   /** LiveKit's free plan can need 10 to 20 extra seconds to wake the AI, so give it 30. */
   AI_JOIN_TIMEOUT_SEC: z.coerce.number().int().min(5).max(60).default(30),
   CALL_RATE_LIMIT_PER_10MIN: z.coerce.number().int().positive().default(10),
-  /** Emails. Both are needed. Without them, the email box is hidden and everything else works. */
-  BREVO_API_KEY: z.string().min(1).optional(),
-  EMAIL_FROM: z.string().trim().email().optional(),
-  /** Telegram alerts. One bot serves all shops. */
-  TELEGRAM_BOT_TOKEN: z.string().min(1).optional(),
-  /** AkashaVyom Labs' own number, shown in the mark on receipts and emails. Without it, the website is shown. */
-  BRAND_PHONE: z.string().trim().regex(/^[+\d][\d ()-]{6,20}$/).optional(),
-  /** This server's own address, for photos in emails. Render sets it by itself. */
-  RENDER_EXTERNAL_URL: z.string().url().optional(),
-  /** Brevo's free plan sends 300 emails a day. Codes may use only a part of it. */
-  MAX_DAILY_EMAIL_CODES: z.coerce.number().int().positive().default(120),
   /** Safety cap for all shops together. Each shop also has its own limit. */
   MAX_DAILY_CALLS: z.coerce.number().int().positive().default(100),
 });
@@ -46,6 +35,3 @@ if (config.NODE_ENV === 'production' && config.SESSION_SECRET === DEV_SECRET) {
 export const allowedOrigins = config.WEB_ORIGIN.split(',')
   .map((origin) => origin.trim().replace(/\/$/, ''))
   .filter(Boolean);
-
-/** The website's own address, for links in alerts and emails. */
-export const webAddress = allowedOrigins[0]!;

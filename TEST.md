@@ -21,7 +21,7 @@ Use made-up names, numbers and orders. "Tested" means it passed in automatic tes
 | 15 | Leave a message with the AI | It appears in Requests | Saving tested, voice: **You** |
 | 16 | Say goodbye | The AI says goodbye and the call ends | Tested, voice: **You** |
 | 17 | Stop the agent, then call | The message form opens within 30 seconds | Tested |
-| 18 | Block a staff member during a call | They are signed out at once. The customer goes to another person or the AI | Tested |
+| 18 | Block a staff member during a call | They are signed out at once and the call ends | Tested |
 | 19 | Restart the server during a call | The call goes on | Tested, voice: **You** |
 | 20 | Order several things in one call | The AI says each price and the total, repeats your name, then gives an order number. One order appears in Requests | Saving tested, voice: **You** |
 | 21 | Mark the sofa Out of stock, then ask "సోఫా ఉందా?" | The AI says it is out of stock | **You** |
@@ -34,21 +34,3 @@ Use made-up names, numbers and orders. "Tested" means it passed in automatic tes
 | 28 | Order by AI, then end the call | The AI mentions the PDF first. One PDF downloads after the call | Tested, voice: **You** |
 | 29 | Do test 27 on an iPhone | The phone may ask before saving the PDF | **You** |
 | 30 | Call from a phone on mobile data | Everything works | **You** |
-| 31 | Settings, Telegram group: add the bot and tap Check | The group gets "Alerts of ... will come here" | Tested without Telegram: **You** |
-| 32 | AI order with email: type the address, then the code | "Your email is confirmed". After the call, the email with the PDF arrives | Tested without Brevo: **You** |
-| 33 | Staff order with a customer email, after the call ended | The customer gets a message with a link and confirms there | Tested without Brevo: **You** |
-| 34 | Product page: open a product's call link and call | Staff and the AI know the product | Tested, voice: **You** |
-| 35 | Join a running AI call | The AI says one short goodbye and leaves. You both hear each other | Tested, voice: **You** |
-| 36 | Turn on notifications on an Android phone, close Nirva, stay Online, then call | The phone rings and opens the call | **You** |
-| 37 | The same on an iPhone, after Add to Home Screen | The phone shows the notification | **You** |
-| 38 | Turn off the internet of the staff phone during a call | Another person rings, then the AI | Tested, voice: **You** |
-| 39 | Punch in inside the shop, and from another street | Allowed inside, refused outside | Tested with set positions: **You** |
-| 40 | Two people confirm the last piece together | One succeeds, the other sees why not | Tested |
-| 41 | Add an offer, then ask the AI for the price | The AI says the same price as the Offers page | Prices tested, voice: **You** |
-| 42 | Tell the AI that a sofa leg is broken | The AI says a ticket number. It is in Tickets | Saving tested, voice: **You** |
-| 43 | Order 50 pieces | The alert comes at once, during the call | Tested without Telegram: **You** |
-| 44 | Requests, Orders as CSV | The file opens in Excel with Telugu names | Tested, Excel: **You** |
-| 45 | Products, Photos: add photos from an Android phone and an iPhone | They are added in seconds and stand the right way up | Tested on a computer: **You** |
-| 46 | Ask the AI about a product with photos | The photos open on your screen while it talks | Opening tested, voice: **You** |
-| 47 | During a staff call, choose Show product | It opens on the customer's screen | Tested |
-| 48 | Open the PDF on a phone and tap a product, then the mark | The call page opens, then your number or website | Links tested, phone: **You** |
