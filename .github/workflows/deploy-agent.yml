@@ -3,6 +3,11 @@ name: Deploy AI agent
 # Start it by hand: Actions > Deploy AI agent > Run workflow
 on:
   workflow_dispatch:
+    inputs:
+      agent_id:
+        description: Leave empty. Only to use an agent that is already in LiveKit Cloud, paste its ID (starts with CA_)
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -25,6 +30,8 @@ jobs:
 
       - name: Check that every secret is set
         id: check
+        env:
+          AGENT_ID: ${{ inputs.agent_id }}
         run: |
           missing=0
           for name in LIVEKIT_URL LIVEKIT_API_KEY LIVEKIT_API_SECRET GOOGLE_API_KEY AGENT_SHARED_SECRET; do
@@ -37,6 +44,15 @@ jobs:
             *,*) echo "::error::AGENT_SHARED_SECRET and GOOGLE_API_KEY cannot contain a comma."; missing=1 ;;
           esac
           [ "$missing" = 0 ]
+          # Use an agent that already exists, for example one whose first build failed.
+          if [ -n "$AGENT_ID" ] && [ ! -f agent/livekit.toml ]; then
+            if ! printf '%s' "$AGENT_ID" | grep -Eq '^CA_[A-Za-z0-9]+$'; then
+              echo "::error::The agent ID must start with CA_."
+              exit 1
+            fi
+            host="${LIVEKIT_URL#*://}"
+            printf '[project]\n  subdomain = "%s"\n\n[agent]\n  id = "%s"\n' "${host%%.*}" "$AGENT_ID" > agent/livekit.toml
+          fi
           # The first run creates the agent. Later runs update it.
           if [ -f agent/livekit.toml ]; then echo "operation=deploy"; else echo "operation=create"; fi >> "$GITHUB_OUTPUT"
 
@@ -50,11 +66,11 @@ jobs:
           REGION: ap-south # Mumbai
 
       - name: Remember the new agent
-        if: steps.check.outputs.operation == 'create'
         run: |
+          git add agent/livekit.toml
+          if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add agent/livekit.toml
           git commit -m "Remember the LiveKit agent [skip ci]"
           git push
 

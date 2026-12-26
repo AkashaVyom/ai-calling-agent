@@ -4,7 +4,8 @@ FROM python:3.12-slim
 ENV PYTHONUNBUFFERED=1 UV_LINK_MODE=copy
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
-RUN useradd --create-home agent
+# The agent runs without admin rights, so it must own its folder.
+RUN useradd --create-home agent && mkdir -p /home/agent/app && chown agent:agent /home/agent/app
 WORKDIR /home/agent/app
 USER agent
 
