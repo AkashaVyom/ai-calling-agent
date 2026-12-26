@@ -1,0 +1,33 @@
+services:
+  - type: web
+    name: ai-calling-agent-server
+    runtime: node
+    region: singapore
+    plan: free
+    rootDir: server
+    buildCommand: npm install --include=dev && npm run build
+    startCommand: npm run prisma:deploy && npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: WEB_ORIGIN
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
+        sync: false
+      - key: AGENT_SHARED_SECRET
+        sync: false
+      - key: AI_JOIN_TIMEOUT_SEC
+        value: "30"
+      - key: CALL_RATE_LIMIT_PER_10MIN
+        value: "10"
+      - key: MAX_DAILY_CALLS
+        value: "100"

@@ -1,0 +1,203 @@
+generator client {
+  provider   = "prisma-client-js"
+  // Uses the plain Postgres driver, so the running app needs no separate engine file.
+  engineType = "client"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  ADMIN // runs one shop
+  STAFF // answers calls in one shop
+  PLATFORM // AkashaVyom Labs: creates and pauses shops, belongs to no shop
+}
+
+enum ShopStatus {
+  ACTIVE
+  PAUSED
+}
+
+enum CallStatus {
+  RINGING
+  ANSWERED
+  AI_ACTIVE
+  DECLINED // old rows only
+  MISSED
+  ENDED
+  FAILED // old rows only
+}
+
+enum RequestType {
+  ORDER
+  MESSAGE
+  CALLBACK
+}
+
+enum RequestStatus {
+  OPEN
+  DONE
+}
+
+/// One shop is one tenant. Every other table except platform users carries shopId.
+model Shop {
+  id            String           @id @default(cuid())
+  slug          String           @unique
+  name          String
+  phone         String
+  openingHours  String
+  /// { mon: { open: "10:00", close: "20:00" } | null, ... }. Null means only the text above is used.
+  weeklyHours   Json?
+  timezone      String           @default("Asia/Kolkata")
+  description   String?
+  status        ShopStatus       @default(ACTIVE)
+  aiEnabled     Boolean          @default(true)
+  ringSeconds   Int              @default(20)
+  maxDailyCalls Int              @default(50)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  products      Product[]
+  faqs          Faq[]
+  users         User[]
+  calls         Call[]
+  transcript    TranscriptLine[]
+  requests      Request[]
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  shopId      String
+  shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name        String
+  /// Other names customers say, in any language. Example: "సోఫా, सोफा, couch"
+  aliases     String   @default("")
+  category    String
+  priceInr    Int
+  description String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([shopId])
+}
+
+model Faq {
+  id        String   @id @default(cuid())
+  shopId    String
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  question  String
+  aliases   String   @default("")
+  answer    String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([shopId])
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  shopId             String?
+  shop               Shop?     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  email              String    @unique
+  name               String
+  role               UserRole  @default(STAFF)
+  passwordHash       String
+  isOnline           Boolean   @default(false)
+  isActive           Boolean   @default(true)
+  mustChangePassword Boolean   @default(false)
+  /// Goes up to sign this person out everywhere.
+  sessionVersion     Int       @default(1)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  answeredCalls      Call[]    @relation("AnsweredByStaff")
+  handledRequests    Request[]
+
+  @@index([shopId])
+}
+
+model Call {
+  id               String     @id @default(cuid())
+  shopId           String
+  shop             Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  roomName         String     @unique
+  status           CallStatus @default(RINGING)
+  customerName     String?
+  targetStaffIds   String[]   @default([])
+  declinedStaffIds String[]   @default([])
+  answeredById     String?
+  answeredBy       User?      @relation("AnsweredByStaff", fields: [answeredById], references: [id], onDelete: SetNull)
+  handledByAi      Boolean    @default(false)
+  /// Why AI was asked to answer: no_answer, declined, busy, offline
+  aiReason         String?
+  endReason        String?
+  ringEndsAt       DateTime?
+  aiDeadlineAt     DateTime?
+  answeredAt       DateTime?
+  maxEndsAt        DateTime?
+  endedAt          DateTime?
+  maxDurationSec   Int        @default(300)
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  // Old columns. Their data was copied to TranscriptLine and Request. Nothing reads them now.
+  callbackName     String?
+  callbackPhone    String?
+  callbackMessage  String?
+  transcriptJson   Json?
+  orderRequestJson Json?
+
+  transcript TranscriptLine[]
+  requests   Request[]
+
+  @@unique([id, shopId])
+  @@index([shopId, createdAt])
+  @@index([status])
+}
+
+/// Words from AI calls only. Staff calls are never saved as text.
+model TranscriptLine {
+  id        String   @id @default(cuid())
+  callId    String
+  shopId    String
+  // Both columns together: the database refuses a line that points at another shop's call.
+  call      Call     @relation(fields: [callId, shopId], references: [id, shopId], onDelete: Cascade)
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  clientId  String
+  role      String
+  text      String
+  latencyMs Int?
+  spokenAt  DateTime @default(now())
+
+  @@unique([callId, clientId])
+  @@index([callId, spokenAt])
+  @@index([shopId])
+}
+
+/// Everything the shop must follow up: AI orders, AI messages and the customer's own form.
+model Request {
+  id          String        @id @default(cuid())
+  shopId      String
+  shop        Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  callId      String
+  call        Call          @relation(fields: [callId, shopId], references: [id, shopId], onDelete: Cascade)
+  clientId    String
+  type        RequestType
+  status      RequestStatus @default(OPEN)
+  name        String
+  phone       String
+  item        String?
+  quantity    Int?
+  message     String?
+  handledById String?
+  handledBy   User?         @relation(fields: [handledById], references: [id], onDelete: SetNull)
+  handledAt   DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([callId, clientId])
+  @@index([shopId, status, createdAt])
+}

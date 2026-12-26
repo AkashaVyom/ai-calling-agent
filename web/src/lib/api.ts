@@ -1,0 +1,94 @@
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+const TOKEN_KEY = 'ai_calling_staff_token';
+
+export const serverUrl = () => API_BASE || window.location.origin;
+
+function storage(action: (store: Storage) => string | null | void): string | null {
+  try {
+    return action(sessionStorage) ?? null;
+  } catch {
+    return null; // Private windows may refuse storage. The app still works until the page closes.
+  }
+}
+export const remember = (key: string, value: string | null) =>
+  void storage((s) => (value === null ? s.removeItem(key) : s.setItem(key, value)));
+export const recall = (key: string) => storage((s) => s.getItem(key));
+
+let token = recall(TOKEN_KEY);
+export const getToken = () => token;
+export function setToken(next: string | null): void {
+  token = next;
+  remember(TOKEN_KEY, next);
+}
+
+export class ApiError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+export async function api<T = unknown>(
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  path: string,
+  options: { body?: unknown; callKey?: string } = {}
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/api${path}`, {
+      method,
+      headers: {
+        ...(options.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(options.callKey ? { 'x-call-key': options.callKey } : token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  } catch {
+    throw new ApiError(0, 'We cannot reach the server. Please check your internet and try again.');
+  }
+  const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!res.ok || data === null) {
+    if (res.status === 401 && token && !options.callKey) window.dispatchEvent(new Event('avl:signed-out'));
+    throw new ApiError(res.ok ? 502 : res.status, data?.error ?? 'The server is not ready yet. Please try again in a moment.');
+  }
+  return data;
+}
+
+export const messageOf = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+
+// ---------- what the server sends ----------
+
+export interface User {
+  id: string; email: string; name: string; role: 'ADMIN' | 'STAFF' | 'PLATFORM'; mustChangePassword: boolean;
+  shop: { id: string; slug: string; name: string; status: 'ACTIVE' | 'PAUSED' } | null;
+}
+export interface PublicShop {
+  slug: string; name: string; phone: string; openingHours: string; description: string | null;
+  openStatus: { isOpen: boolean; text: string } | null; isPaused: boolean; aiEnabled: boolean;
+}
+export interface CallView {
+  callId: string; phase: 'ringing' | 'ai-joining' | 'ai' | 'staff' | 'ended'; step: number;
+  reason: string | null; offerForm: boolean; answeredAt: string | null; endsAt: string | null; now: string;
+}
+export interface CallSummary {
+  id: string; status: string; customerName: string | null; handledByAi: boolean; aiReason: string | null; endReason: string | null;
+  createdAt: string; answeredAt: string | null; endedAt: string | null; answeredBy: { name: string } | null; _count: { requests: number };
+}
+export interface ShopRequest {
+  id: string; callId: string; type: 'ORDER' | 'MESSAGE' | 'CALLBACK'; status: 'OPEN' | 'DONE'; name: string; phone: string;
+  item: string | null; quantity: number | null; message: string | null; createdAt: string; handledAt: string | null; handledBy?: { name: string } | null;
+}
+export interface CallDetail extends CallSummary {
+  transcript: Array<{ id: string; role: 'customer' | 'ai'; text: string; latencyMs: number | null; spokenAt: string }>;
+  requests: ShopRequest[];
+}
+export interface Product { id: string; name: string; aliases: string; category: string; priceInr: number; description: string; isActive: boolean }
+export interface Answer { id: string; question: string; aliases: string; answer: string; isActive: boolean }
+export interface Person {
+  id: string; name: string; email: string; role: 'ADMIN' | 'STAFF'; isActive: boolean; mustChangePassword: boolean; presence: 'online' | 'on-call' | 'offline';
+}
+export type Day = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+export type WeeklyHours = Record<Day, { open: string; close: string } | null>;
+export interface ShopSettings {
+  slug: string; name: string; phone: string; description: string | null; openingHours: string; weeklyHours: WeeklyHours | null;
+  aiEnabled: boolean; ringSeconds: number; maxDailyCalls: number; status: 'ACTIVE' | 'PAUSED';
+}
