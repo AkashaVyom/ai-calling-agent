@@ -71,7 +71,7 @@ export class FakeOutside implements Outside {
     this.telegrams.push({ chatId, text });
   }
   async telegramBotName() {
-    return 'dhwani_test_bot';
+    return 'nirva_test_bot';
   }
   async findTelegramChat(code: string) {
     return this.groups.get(code) ?? null;

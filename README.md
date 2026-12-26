@@ -1,6 +1,6 @@
-# Dhwani, by AkashaVyom Labs
+# Nirva, by AkashaVyom Labs
 
-Dhwani (ధ్వని) means sound. It answers calls for shops.
+Nirva answers calls for shops.
 
 Customers tap **Call us** on a shop's website. The shop's online staff ring first. The first person to accept gets the call. If nobody can answer, an AI assistant helps in Telugu, Hindi or English and saves orders and messages for the shop. If the AI cannot join, the customer gets a message form.
 
@@ -104,7 +104,7 @@ On Linux, Mac or WSL you can run it on your computer instead: `cd agent`, then `
 
 **Email:** make an account at brevo.com. Add and verify a sender, then make an API key. In Render set `BREVO_API_KEY` and `EMAIL_FROM` (the verified sender). If Brevo refuses the server's address, allow it in Brevo under *Authorized IPs*. For real customers use your own domain as the sender. Without one, Brevo changes the sender's address, and more emails land in spam.
 
-**Phone notifications** need no setup. Each person taps *Turn on* on the Today page, on their own phone. On an iPhone, first add Dhwani to the Home Screen. A login lasts 12 hours, so log in once at the start of the day.
+**Phone notifications** need no setup. Each person taps *Turn on* on the Today page, on their own phone. On an iPhone, first add Nirva to the Home Screen. A login lasts 12 hours, so log in once at the start of the day.
 
 ## G. Your logo
 
@@ -119,7 +119,7 @@ The logo is `web/src/assets/logo.svg`. Replace that file, with the same name, to
 - **Orders by staff:** *Create order* is on the call panel and on every call's page. The order belongs to that call and carries its Call ID.
 - **Recordings:** made in the staff member's browser and stored in the database, about 0.2 MB a minute. Only the shop admin and the person who answered can listen.
 - **Product photos:** up to 5 for each product. The browser makes them small first, and hidden data such as the place is removed. Customers see them on the call page. During a call, the AI or the staff can open a product on the customer's screen.
-- **Receipts:** the PDF and the order emails end with 3 more products of the shop and the mark *Dhwani by AkashaVyom Labs*. Tapping a product opens its call page. The shop can switch the products off, and choose which come first. Set `BRAND_PHONE` on Render to show your own phone number in the mark.
+- **Receipts:** the PDF and the order emails end with 3 more products of the shop and the mark *Nirva by AkashaVyom Labs*. Tapping a product opens its call page. The shop can switch the products off, and choose which come first. Set `BRAND_PHONE` on Render to show your own phone number in the mark.
 - **Alerts:** new orders, missed calls, messages, tickets and bulk orders, by Telegram and email. Telegram never shows a customer's name or number. An alert that cannot be sent is tried again for some hours.
 - **Customer email:** optional. The customer types the address and a 6-digit code on the call page. Only a confirmed address gets order emails: received, confirmed and cancelled, with the PDF. It works the same for AI orders and staff orders.
 - **Join an AI call:** staff see the last words of every running AI call and can take it over. The AI says goodbye and leaves.
@@ -173,7 +173,7 @@ The server tests **delete data**, so they run only on a database with `test` in 
 
 ## Before real customers use it
 
-- **Paid plans.** Render's free server sleeps after 15 minutes, so the first customer waits about a minute. While it sleeps, reminders and other late alerts wait until someone opens Dhwani or calls. LiveKit's free AI also needs time to wake up. Google's free plan may use the calls.
+- **Paid plans.** Render's free server sleeps after 15 minutes, so the first customer waits about a minute. While it sleeps, reminders and other late alerts wait until someone opens Nirva or calls. LiveKit's free AI also needs time to wake up. Google's free plan may use the calls.
 - **One server only.** Live connections are kept by one server. Running several needs Redis.
 - **Your own domain.** Then logins can use safer cookies. Today the login is kept in the browser tab.
 - **Rules about recording.** Ask a legal adviser what your privacy page and your staff agreements must say about recorded calls.

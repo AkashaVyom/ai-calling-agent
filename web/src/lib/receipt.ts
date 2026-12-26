@@ -163,7 +163,7 @@ export function drawReceipt(pen: Pen, tools: Tools, order: Receipt, pageHeight: 
   box('#080b12', 0, top, WIDTH, BAND);
   if (order.brand.logo && draw) tools.picture(order.brand.logo.source, [0, 0, order.brand.logo.width, order.brand.logo.height], [LEFT - 6, top + 22, 60, 60]);
   y = top + 50;
-  text('Dhwani', LEFT + 68, font('bold', 24, true), '#ffffff');
+  text('Nirva', LEFT + 68, font('bold', 24, true), '#ffffff');
   y = top + 74;
   text('by AkashaVyom Labs', LEFT + 68, font('normal', 14), '#a9b6c9');
   y = top + 48;
@@ -207,7 +207,7 @@ export function pictureToPdf(jpeg: Uint8Array, width: number, height: number, ti
   object(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R /Annots [${annots}] >>`);
   object(4, `<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream');
   object(5, `<< /Length ${drawing.length} >>\nstream\n${drawing}\nendstream`);
-  object(6, `<< /Title (${safe(title)}) /Producer (Dhwani by AkashaVyom Labs) >>`);
+  object(6, `<< /Title (${safe(title)}) /Producer (Nirva by AkashaVyom Labs) >>`);
   const start = size;
   push(`xref\n0 7\n0000000000 65535 f \n${offsets.slice(1).map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`);
   push(`trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n${start}\n%%EOF\n`);

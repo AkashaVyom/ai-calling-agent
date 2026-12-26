@@ -383,7 +383,7 @@ export function CustomerCallPage({ slug }: { slug: string }) {
           </section>
         )}
       </main>
-      <footer className="foot">Calls by Dhwani, from AkashaVyom Labs</footer>
+      <footer className="foot">Calls by Nirva, from AkashaVyom Labs</footer>
     </div>
   );
 }

@@ -45,7 +45,7 @@ export function LandingPage() {
       <div className="intro-navy">
         <header>
           <div className="intro-wide">
-            <Link to="/" className="intro-brand"><img src={logo} alt="" width={34} height={34} />Dhwani</Link>
+            <Link to="/" className="intro-brand"><img src={logo} alt="" width={34} height={34} />Nirva</Link>
             <nav aria-label="Account">
               <Link to={DEMO} className="intro-btn quiet spare">Try the demo</Link>
               <Link to="/login" className="intro-btn blue">Log in</Link>
@@ -60,7 +60,6 @@ export function LandingPage() {
               <Link to={DEMO} className="intro-btn blue big">Try a demo call <ArrowRight size={17} /></Link>
               <Link to="/login" className="intro-btn line big">Log in to your shop</Link>
             </div>
-            <p className="intro-hint">Dhwani (<span lang="te">ధ్వని</span>) means sound.</p>
             <button type="button" className="intro-link" onClick={() => parts.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>See what it does</button>
           </div>
           <Eclipse />
@@ -69,7 +68,7 @@ export function LandingPage() {
 
       <main className="intro-wide intro-body">
         <section ref={parts}>
-          <h2>What you can do with Dhwani</h2>
+          <h2>What you can do with Nirva</h2>
           <div className="intro-parts">
             {PARTS.map(([Icon, name, text]) => (
               <div key={name}><i><Icon size={19} /></i><h3>{name}</h3><p>{text}</p></div>
@@ -81,7 +80,7 @@ export function LandingPage() {
             <h2>Your whole day on one screen</h2>
             <p>Orders waiting, customers to call back, open tickets, who is at work and what is running low.</p>
           </div>
-          <img src={dashboard} width={1600} height={1000} loading="lazy" alt="The Today page of a made-up furniture shop in Dhwani" />
+          <img src={dashboard} width={1600} height={1000} loading="lazy" alt="The Today page of a made-up furniture shop in Nirva" />
         </section>
         <section>
           <h2>Choose the sound of your shop</h2>
@@ -96,7 +95,7 @@ export function LandingPage() {
 
       <footer className="intro-foot">
         <div className="intro-wide">
-          <span>Dhwani is made by <a href={`${COMPANY}/`}>AkashaVyom Labs</a></span>
+          <span>Nirva is made by <a href={`${COMPANY}/`}>AkashaVyom Labs</a></span>
           <nav aria-label="Company"><a href={`${COMPANY}/privacy/`}>Privacy</a><a href={`${COMPANY}/terms/`}>Terms</a><a href={`${COMPANY}/contact/`}>Contact</a></nav>
         </div>
       </footer>

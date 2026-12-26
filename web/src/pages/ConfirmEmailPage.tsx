@@ -27,7 +27,7 @@ export function ConfirmEmailPage() {
           {state.step !== 'done' && <div className="actions"><button className="btn primary big" disabled={state.step === 'busy'} onClick={() => void confirm()}>Confirm my email</button></div>}
         </div>
       </main>
-      <footer className="foot">Calls by Dhwani, from AkashaVyom Labs</footer>
+      <footer className="foot">Calls by Nirva, from AkashaVyom Labs</footer>
     </div>
   );
 }

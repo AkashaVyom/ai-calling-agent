@@ -23,10 +23,10 @@ self.addEventListener('push', (event) => {
     // Still show something, because browsers require it.
   }
   const isCall = data.type === 'call';
-  const tag = isCall ? `call-${data.callId}` : 'dhwani';
+  const tag = isCall ? `call-${data.callId}` : 'nirva';
   const work = [
-    self.registration.showNotification(data.title || 'Dhwani', {
-      body: data.body || 'Open Dhwani to see what is new.', tag, icon: '/icon-192.png', badge: '/badge-96.png',
+    self.registration.showNotification(data.title || 'Nirva', {
+      body: data.body || 'Open Nirva to see what is new.', tag, icon: '/icon-192.png', badge: '/badge-96.png',
       ...(isCall ? { renotify: true, requireInteraction: true, vibrate: [500, 200, 500, 200, 500] } : {}),
     }),
   ];

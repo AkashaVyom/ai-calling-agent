@@ -190,7 +190,7 @@ test('a service that is down is tried again, and a wrong address stops', async (
 
 test('Telegram group: joined only with this shop\'s own code, by the admin', async () => {
   const link = await shopApi('POST', '/telegram/link');
-  const code = /^https:\/\/t\.me\/dhwani_test_bot\?startgroup=(\w+)$/.exec(link.data.url)![1]!;
+  const code = /^https:\/\/t\.me\/nirva_test_bot\?startgroup=(\w+)$/.exec(link.data.url)![1]!;
   assert.equal((await shopApi('POST', '/telegram/check')).status, 404);
   s.outside.groups.set(code, { id: '-55', name: 'Shop group' });
   assert.equal((await shopApi('POST', '/telegram/check')).data.name, 'Shop group');
