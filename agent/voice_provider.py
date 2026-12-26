@@ -13,11 +13,11 @@ from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
 from google.genai import types
-from livekit.agents import Agent, AgentSession, RunContext, function_tool
+from livekit.agents import Agent, AgentSession, RunContext, function_tool, room_io
 from livekit.plugins import google
 from pydantic import BaseModel, Field
 
-from conversation import ARE_YOU_THERE, GREETING, TIME_NEARLY_OVER
+from conversation import ARE_YOU_THERE, GREETING, HAND_OVER, TIME_NEARLY_OVER
 
 logger = logging.getLogger("voice-provider")
 
@@ -25,6 +25,7 @@ DEFAULT_MODEL = "gemini-live-1"
 # These models use tools only when thinking is LOW or higher. Without it they talk but never look anything up or save.
 MODELS_THAT_NEED_THINKING = ("gemini-live-1", "gemini-4-live")
 QUIET_SECONDS = 20.0
+GOODBYE_SECONDS = 7.0
 
 
 class VoiceFailed(Exception):
@@ -37,6 +38,10 @@ class CallTools:
     check_order: Callable[[list[dict[str, Any]]], Awaitable[dict[str, Any]]]
     save_order: Callable[..., Awaitable[dict[str, Any]]]
     save_message: Callable[..., Awaitable[dict[str, Any]]]
+    save_ticket: Callable[..., Awaitable[dict[str, Any]]]
+    open_email_box: Callable[[str], Awaitable[dict[str, Any]]]
+    email_status: Callable[[], Awaitable[dict[str, Any]]]
+    show_product: Callable[[str], Awaitable[dict[str, Any]]]
 
 
 class OrderItem(BaseModel):
@@ -81,7 +86,9 @@ class ShopVoiceAgent(Agent):
         answer = await self._safely(self._call_tools.check_order(wanted))
         self._checked = wanted if answer.get("ok") else None
         if answer.get("ok"):
-            answer["next"] = "Say each item with its price, and the total. Ask if it is right. Save only after a clear yes."
+            answer["next"] = "Say each item with its price, any offer, and the total. Ask if it is right. Save only after a clear yes."
+            if answer.get("notes"):
+                answer["next"] = "First tell the customer what the notes say. " + answer["next"]
         return answer
 
     @function_tool()
@@ -117,6 +124,47 @@ class ShopVoiceAgent(Agent):
         return await self._safely(self._call_tools.save_message(id=call.call_id, message=message, name=customer_name, phone=phone))
 
     @function_tool()
+    async def open_ticket(self, context: RunContext, problem: str, customer_name: str, phone: str) -> dict[str, Any]:
+        """Save a complaint, a repair or a problem with something the customer bought. Use only after the customer said yes.
+
+        Args:
+            problem: What is wrong, in one or two clear sentences.
+            customer_name: The customer's name.
+            phone: The 10-digit phone number, digits only.
+        """
+        call = context.function_call
+        answer = await self._safely(self._call_tools.save_ticket(id=call.call_id, problem=problem, name=customer_name, phone=phone))
+        if answer.get("ok"):
+            answer["next"] = "Say that it is saved, say the ticket number, and that the shop will call them."
+        return answer
+
+    @function_tool()
+    async def open_email_box(self, context: RunContext, spoken_email: str = "") -> dict[str, Any]:
+        """Show a box on the customer's screen where they type their email address. Use only if the customer wants the order by email.
+
+        Args:
+            spoken_email: Leave empty. Only if the customer cannot type: the address they said, such as "ravi@gmail.com".
+        """
+        answer = await self._safely(self._call_tools.open_email_box(spoken_email))
+        if answer.get("ok"):
+            answer["next"] = "The box is open. Ask them to check or type the address and tap Send code, then to TYPE the 6-digit code on the screen, not say it."
+        return answer
+
+    @function_tool()
+    async def check_email(self, context: RunContext) -> dict[str, Any]:
+        """See if the customer has already typed the right code from their email."""
+        return await self._safely(self._call_tools.email_status())
+
+    @function_tool()
+    async def show_product(self, context: RunContext, product: str) -> dict[str, Any]:
+        """Show one product with its photos and price on the customer's screen. Use only for a product that has photos.
+
+        Args:
+            product: The product name exactly as the shop writes it.
+        """
+        return await self._safely(self._call_tools.show_product(product))
+
+    @function_tool()
     async def end_call(self, context: RunContext) -> str:
         """End the call. Use only after the customer is finished and you have said goodbye."""
         await context.wait_for_playout()
@@ -147,10 +195,12 @@ async def run_voice_session(
     on_ready: Callable[[], Awaitable[None]],
     on_line: Callable[[dict[str, Any]], None],
     max_seconds: int,
+    greeting: str = GREETING,
+    customer: str = "",
     model: Any = None,
     start_timeout: float = 20.0,
 ) -> str:
-    """Talks until the call ends. Returns "ai_finished" or "left". Raises VoiceFailed if the voice breaks."""
+    """Talks until the call ends. Returns "ai_finished", "handed_over" or "left". Raises VoiceFailed if the voice breaks."""
     loop = asyncio.get_running_loop()
     done: asyncio.Future[str] = loop.create_future()
     speaking = asyncio.Event()
@@ -223,10 +273,33 @@ async def run_voice_session(
         else:
             finish("left")
 
+    async def _hand_over() -> None:
+        """A person took over. From now on the AI hears nothing, says one short goodbye and leaves."""
+        try:
+            session.input.set_audio_enabled(False)
+            session.interrupt()
+            speech = session.generate_reply(instructions=HAND_OVER)
+            await asyncio.wait_for(speech.wait_for_playout(), timeout=GOODBYE_SECONDS)
+        except Exception as err:  # noqa: BLE001 - leaving matters more than the goodbye
+            logger.info("Left without a goodbye: %s", type(err).__name__)
+        finish("handed_over")
+
+    hand_over_task: asyncio.Task[None] | None = None
+
+    def _someone_joined(participant: Any) -> None:
+        nonlocal hand_over_task
+        if str(participant.identity).startswith("staff-") and hand_over_task is None:
+            hand_over_task = asyncio.create_task(_hand_over())
+
+    if room is not None:
+        room.on("participant_connected", _someone_joined)
+
     time_task: asyncio.Task[None] | None = None
     try:
-        await session.start(room=room, agent=ShopVoiceAgent(instructions, tools, lambda: finish("ai_finished")), record=False)
-        session.generate_reply(instructions=GREETING)
+        # Listen only to the customer of this call, whoever else is in the room.
+        listen_to = {"room_options": room_io.RoomOptions(participant_identity=customer)} if customer else {}
+        await session.start(room=room, agent=ShopVoiceAgent(instructions, tools, lambda: finish("ai_finished")), record=False, **listen_to)
+        session.generate_reply(instructions=greeting)
 
         # "Connected" is said to the customer only when the AI's voice has really started.
         started = asyncio.create_task(speaking.wait())
@@ -246,7 +319,9 @@ async def run_voice_session(
             time_task = asyncio.create_task(_time_warning())
         return await done
     finally:
-        for task in (quiet_task, time_task):
+        if room is not None:
+            room.off("participant_connected", _someone_joined)
+        for task in (quiet_task, time_task, hand_over_task):
             if task:
                 task.cancel()
         await session.aclose()

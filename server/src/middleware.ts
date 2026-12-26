@@ -10,7 +10,7 @@ export interface CurrentUser {
   shopId: string | null;
   isOnline: boolean;
   mustChangePassword: boolean;
-  shop: { id: string; slug: string; name: string; status: 'ACTIVE' | 'PAUSED'; ringTune: string } | null;
+  shop: { id: string; slug: string; name: string; status: 'ACTIVE' | 'PAUSED'; ringTune: string; attendanceOn: boolean } | null;
 }
 
 export interface AuthedRequest extends Request {
@@ -24,7 +24,7 @@ export async function loadUserFromToken(token: string | null): Promise<CurrentUs
   const user = await withDbRetry(() =>
     prisma.user.findUnique({
       where: { id: session.sub },
-      include: { shop: { select: { id: true, slug: true, name: true, status: true, ringTune: true } } },
+      include: { shop: { select: { id: true, slug: true, name: true, status: true, ringTune: true, attendanceOn: true } } },
     })
   );
   if (!user || !user.isActive || user.sessionVersion !== session.ver) return null;

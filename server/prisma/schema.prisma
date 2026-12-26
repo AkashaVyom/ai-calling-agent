@@ -86,23 +86,129 @@ model Shop {
   /// Staff calls are recorded, and customers are told before they call.
   recordCalls   Boolean          @default(true)
   recordings    Recording[]
+
+  /// Where alerts go. Telegram never gets a customer's name or number.
+  telegramChatId   String?
+  telegramChatName String?
+  /// One or more addresses with commas between them. Empty means no emails to the shop.
+  alertEmails      String  @default("")
+  alertAllCalls    Boolean @default(false)
+
+  /// Attendance. The position is the shop's own. A person's position is never saved.
+  attendanceOn Boolean @default(false)
+  lat          Float?
+  lng          Float?
+  radiusM      Int     @default(100)
+
+  /// An order at or above either limit alerts the owner at once.
+  bulkQuantity Int? @default(20)
+  bulkTotalInr Int?
+
+  nextTicketNo Int @default(1001)
+  ticketHours  Int @default(24)
+
+  stockChanges StockChange[]
+  offers       Offer[]
+  attendance   Attendance[]
+  tickets      Ticket[]
+  notices      Notice[]
+  emailChecks  EmailCheck[]
+
+  /// Shows a few other products at the end of receipts and order emails.
+  showMore Boolean        @default(true)
+  photos   ProductPhoto[]
 }
 
 model Product {
+  id           String        @id @default(cuid())
+  shopId       String
+  shop         Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name         String
+  /// Other names customers say, in any language. Example: "సోఫా, सोफा, couch"
+  aliases      String        @default("")
+  category     String
+  priceInr     Int
+  description  String
+  isActive     Boolean       @default(true)
+  inStock      Boolean       @default(true)
+  /// Null means this product is not counted, and only the In stock button is used.
+  stock        Int?
+  /// Kept for confirmed orders. Free stock is stock minus held, and the database refuses a number below zero.
+  held         Int           @default(0)
+  lowStockAt   Int           @default(3)
+  /// When a person last counted this product.
+  checkedAt    DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  stockChanges StockChange[]
+  offers       Offer[]
+
+  /// The shop's own pick for receipts.
+  featured Boolean        @default(false)
+  photos   ProductPhoto[]
+
+  @@unique([id, shopId])
+  @@index([shopId])
+}
+
+/// Up to 5 for each product. Position 0 is the main photo.
+model ProductPhoto {
+  id        String   @id @default(cuid())
+  shopId    String
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+  position  Int
+  data      Bytes
+  /// For lists, emails and receipts
+  small     Bytes
+  createdAt DateTime @default(now())
+
+  @@index([productId, position])
+  @@index([shopId])
+}
+
+/// Every change of stock. Rows are only added, never changed.
+model StockChange {
   id          String   @id @default(cuid())
   shopId      String
   shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  name        String
-  /// Other names customers say, in any language. Example: "సోఫా, सोफा, couch"
-  aliases     String   @default("")
-  category    String
-  priceInr    Int
-  description String
-  isActive    Boolean  @default(true)
-  inStock     Boolean  @default(true)
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName String
+  /// The name is copied, so the history stays correct when a person is renamed.
+  byName      String
+  orderNo     Int?
+  change      Int
+  stockAfter  Int
+  /// received, sold, returned, damaged, corrected
+  reason      String
+  note        String   @default("")
   createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
 
+  @@index([productId, createdAt])
+  @@index([shopId, createdAt])
+}
+
+enum OfferType {
+  FIXED_PRICE
+  PERCENT_OFF
+}
+
+model Offer {
+  id        String    @id @default(cuid())
+  shopId    String
+  shop      Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product   @relation(fields: [productId, shopId], references: [id, shopId], onDelete: Cascade)
+  type      OfferType
+  value     Int
+  minQty    Int       @default(1)
+  startsAt  DateTime
+  endsAt    DateTime
+  createdAt DateTime  @default(now())
+
+  @@index([productId, endsAt])
   @@index([shopId])
 }
 
@@ -121,22 +227,29 @@ model Faq {
 }
 
 model User {
-  id                 String    @id @default(cuid())
+  id                 String       @id @default(cuid())
   shopId             String?
-  shop               Shop?     @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  email              String    @unique
+  shop               Shop?        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  email              String       @unique
   name               String
-  role               UserRole  @default(STAFF)
+  role               UserRole     @default(STAFF)
   passwordHash       String
-  isOnline           Boolean   @default(false)
-  isActive           Boolean   @default(true)
-  mustChangePassword Boolean   @default(false)
+  isOnline           Boolean      @default(false)
+  isActive           Boolean      @default(true)
+  mustChangePassword Boolean      @default(false)
   /// Goes up to sign this person out everywhere.
-  sessionVersion     Int       @default(1)
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
-  answeredCalls      Call[]    @relation("AnsweredByStaff")
+  sessionVersion     Int          @default(1)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  answeredCalls      Call[]       @relation("AnsweredByStaff")
   handledRequests    Request[]
+  /// May get calls without being at the shop.
+  outsideOk          Boolean      @default(false)
+  /// Calls in a row that rang and were not touched. After 3 the person goes offline.
+  missedRings        Int          @default(0)
+  devices            Device[]
+  attendance         Attendance[]
+  tickets            Ticket[]
 
   @@index([shopId])
 }
@@ -162,6 +275,16 @@ model Call {
   maxEndsAt        DateTime?
   endedAt          DateTime?
   maxDurationSec   Int        @default(300)
+  /// The product page the customer called from. The name is copied for the history.
+  productId        String?
+  productName      String?
+  /// Goes up each time the call goes back to waiting, so pages know which state is newer.
+  round            Int        @default(0)
+  /// People whose connection was lost during this call.
+  droppedStaffIds  String[]   @default([])
+  /// When a person took this call over from the AI.
+  takenOverAt      DateTime?
+  aiRestarts       Int        @default(0)
   /// True only when recording was on and this customer's page showed the notice.
   recordingAllowed Boolean    @default(false)
   createdAt        DateTime   @default(now())
@@ -177,6 +300,8 @@ model Call {
   transcript TranscriptLine[]
   requests   Request[]
   recordings Recording[]
+  tickets    Ticket[]
+  emailCheck EmailCheck?
 
   @@unique([id, shopId])
   @@index([shopId, createdAt])
@@ -225,6 +350,10 @@ model Request {
   handledById String?
   handledBy   User?         @relation(fields: [handledById], references: [id], onDelete: SetNull)
   handledAt   DateTime?
+  bulk        Boolean       @default(false)
+  /// The next reminder. Empty when none is needed. reminders counts the ones already sent.
+  remindAt    DateTime?
+  reminders   Int           @default(0)
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -232,19 +361,27 @@ model Request {
   @@unique([id, shopId])
   @@unique([shopId, orderNo])
   @@index([shopId, status, createdAt])
+  @@index([remindAt])
 }
 
 model OrderItem {
-  id        String  @id @default(cuid())
-  requestId String
-  shopId    String
-  request   Request @relation(fields: [requestId, shopId], references: [id, shopId], onDelete: Cascade)
-  shop      Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
-  position  Int
-  name      String
-  quantity  Int
+  id           String  @id @default(cuid())
+  requestId    String
+  shopId       String
+  request      Request @relation(fields: [requestId, shopId], references: [id, shopId], onDelete: Cascade)
+  shop         Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  position     Int
+  name         String
+  quantity     Int
   /// The price told to the customer. It stays the same if the shop changes the product later.
-  priceInr  Int?
+  priceInr     Int?
+  /// The normal price and the offer, when an offer made it cheaper.
+  listPriceInr Int?
+  offerText    String?
+  productId    String?
+  /// How many of this line are kept (after Confirmed) or gone (after Delivered) in the stock count.
+  heldQty      Int     @default(0)
+  takenQty     Int     @default(0)
 
   @@index([requestId])
   @@index([shopId])
@@ -271,6 +408,8 @@ model Recording {
   call      Call             @relation(fields: [callId, shopId], references: [id, shopId], onDelete: Cascade)
   shop      Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
   sessionId String
+  /// Who made it. That person and the admin can listen.
+  userId    String?
   mime      String
   createdAt DateTime         @default(now())
   chunks    RecordingChunk[]
@@ -287,4 +426,150 @@ model RecordingChunk {
   data        Bytes
 
   @@id([recordingId, seq])
+}
+
+/// A browser that shows a notification when the dashboard is closed.
+model Device {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// The customer's email for one call, and the proof that it is really theirs.
+model EmailCheck {
+  id         String    @id @default(cuid())
+  shopId     String
+  shop       Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  callId     String    @unique
+  call       Call      @relation(fields: [callId], references: [id], onDelete: Cascade)
+  email      String
+  /// Only a scrambled form of the code is kept.
+  codeHash   String?
+  expiresAt  DateTime?
+  tries      Int       @default(0)
+  sends      Int       @default(0)
+  lastSentAt DateTime?
+  verifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([shopId])
+  @@index([email, lastSentAt])
+}
+
+enum NoticeStatus {
+  WAITING
+  SENT
+  FAILED
+}
+
+/// Telegram messages and emails to send. Saved first, so nothing is lost when a service is down.
+model Notice {
+  id        String       @id @default(cuid())
+  shopId    String
+  shop      Shop         @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  /// The same alert is never saved twice.
+  key       String       @unique
+  channel   String // telegram or email
+  sendTo    String
+  subject   String       @default("")
+  body      String
+  /// The order whose PDF goes with this email.
+  orderId   String?
+  status    NoticeStatus @default(WAITING)
+  tries     Int          @default(0)
+  sendAt    DateTime     @default(now())
+  problem   String?
+  createdAt DateTime     @default(now())
+  sentAt    DateTime?
+
+  @@index([status, sendAt])
+  @@index([shopId, createdAt])
+  @@index([orderId])
+}
+
+enum WorkState {
+  WORKING
+  BREAK
+  FINISHED
+}
+
+/// One working period of one person. Only the distance is saved, never the place.
+model Attendance {
+  id           String          @id @default(cuid())
+  shopId       String
+  shop         Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  punchInAt    DateTime        @default(now())
+  punchOutAt   DateTime?
+  state        WorkState       @default(WORKING)
+  distanceM    Int?
+  breakStartAt DateTime?
+  breakSec     Int             @default(0)
+  /// none, near_edge, out_away, auto_closed, approved, corrected
+  flag         String          @default("none")
+  fixes        AttendanceFix[]
+
+  @@index([shopId, punchInAt])
+  @@index([userId, state])
+}
+
+/// The old and new values of every correction.
+model AttendanceFix {
+  id           String     @id @default(cuid())
+  attendanceId String
+  attendance   Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+  byName       String
+  reason       String
+  oldIn        DateTime
+  oldOut       DateTime?
+  newIn        DateTime
+  newOut       DateTime?
+  createdAt    DateTime   @default(now())
+
+  @@index([attendanceId])
+}
+
+enum TicketStatus {
+  OPEN
+  CLAIMED
+  WAITING_CUSTOMER
+  SOLVED
+}
+
+/// A complaint, repair or question that a person must finish.
+model Ticket {
+  id         String       @id @default(cuid())
+  shopId     String
+  shop       Shop         @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  number     Int
+  callId     String?
+  call       Call?        @relation(fields: [callId], references: [id], onDelete: SetNull)
+  /// A repeat of the same request finds the first ticket.
+  clientId   String       @unique
+  name       String
+  phone      String
+  problem    String
+  source     String // ai, form or staff
+  status     TicketStatus @default(OPEN)
+  ownerId    String?
+  owner      User?        @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  dueAt      DateTime
+  solvedNote String?
+  solvedBy   String?
+  solvedAt   DateTime?
+  remindAt   DateTime?
+  reminders  Int          @default(0)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@unique([shopId, number])
+  @@index([shopId, status, dueAt])
+  @@index([remindAt])
 }

@@ -11,6 +11,9 @@ export interface Media {
   /** Who is really in the room now. Null means LiveKit could not be asked. */
   listPeople(roomName: string): Promise<Array<{ identity: string; isAgent: boolean }> | null>;
   createToken(params: { roomName: string; identity: string; name: string }): Promise<{ token: string; serverUrl: string }>;
+  removePerson(roomName: string, identity: string): Promise<void>;
+  /** Takes the AI out of the room, if it is still there. */
+  removeAgents(roomName: string): Promise<void>;
   sendAgent(roomName: string, metadata: Record<string, string>): Promise<void>;
 }
 
@@ -29,7 +32,7 @@ function rooms(): RoomServiceClient {
 
 export const livekitMedia: Media = {
   async createRoom(roomName) {
-    await rooms().createRoom({ name: roomName, emptyTimeout: 60, departureTimeout: 30, maxParticipants: 3 });
+    await rooms().createRoom({ name: roomName, emptyTimeout: 60, departureTimeout: 30, maxParticipants: 5 });
   },
   async closeRoom(roomName) {
     try {
@@ -46,6 +49,21 @@ export const livekitMedia: Media = {
       // LiveKit answers "not found" once a room is closed: that is an empty room, not an outage.
       if (/not.?found|does not exist/i.test(`${(err as { code?: string }).code ?? ''} ${(err as Error).message}`)) return [];
       return null;
+    }
+  },
+  async removePerson(roomName, identity) {
+    try {
+      await rooms().removeParticipant(roomName, identity);
+    } catch {
+      // They already left.
+    }
+  },
+  async removeAgents(roomName) {
+    try {
+      const people = await rooms().listParticipants(roomName);
+      for (const p of people) if (Number(p.kind) === PARTICIPANT_KIND_AGENT) await rooms().removeParticipant(roomName, p.identity);
+    } catch {
+      // The room or the AI is already gone.
     }
   },
   async createToken({ roomName, identity, name }) {

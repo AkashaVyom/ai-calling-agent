@@ -71,6 +71,18 @@ class ServerClient:
     async def save_message(self, **message: Any) -> dict[str, Any]:
         return await self._send("POST", "/message", message)
 
+    async def save_ticket(self, **ticket: Any) -> dict[str, Any]:
+        return await self._send("POST", "/ticket", ticket)
+
+    async def open_email_box(self, spoken: str) -> dict[str, Any]:
+        return await self._send("POST", "/email-box", {"email": spoken[:200]})
+
+    async def email_status(self) -> dict[str, Any]:
+        return await self._send("GET", "/email-status")
+
+    async def show_product(self, product: str) -> dict[str, Any]:
+        return await self._send("POST", "/show-product", {"product": product[:200]})
+
     # ---------- the words of the call ----------
 
     def add_line(self, line: dict[str, Any]) -> None:

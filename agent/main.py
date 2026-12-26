@@ -10,7 +10,7 @@ import sys
 from dotenv import load_dotenv
 from livekit import agents
 
-from conversation import build_instructions
+from conversation import build_instructions, choose_greeting
 from server_client import CallOver, ServerClient
 from voice_provider import CallTools, run_voice_session
 
@@ -44,11 +44,14 @@ async def handle_call(room, metadata: str, connect, voice=run_voice_session, mak
             room=room,
             instructions=build_instructions(context),
             tools=CallTools(
-                search=server.search, check_order=server.check_order, save_order=server.save_order, save_message=server.save_message
+                search=server.search, check_order=server.check_order, save_order=server.save_order, save_message=server.save_message,
+                save_ticket=server.save_ticket, open_email_box=server.open_email_box, email_status=server.email_status, show_product=server.show_product,
             ),
             on_ready=server.ready,
             on_line=server.add_line,
             max_seconds=int(context["maxDurationSec"]),
+            greeting=choose_greeting(context),
+            customer=str(context.get("customer") or ""),
         )
         if result == "ai_finished":
             await server.finished()

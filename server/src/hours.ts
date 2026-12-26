@@ -75,3 +75,30 @@ export function startOfDay(timezone: string, now = new Date()): Date {
   const sinceMidnight = (get('hour') * 3600 + get('minute') * 60 + get('second')) * 1000 + now.getMilliseconds();
   return new Date(now.getTime() - sinceMidnight);
 }
+
+/** The next moment the shop is open. Now, when it is open or the hours are not known. */
+export function nextOpen(raw: unknown, timezone: string, from = new Date()): Date {
+  for (let at = from.getTime(), i = 0; i < 8 * 96; i += 1) {
+    if (openStatus(raw, timezone, new Date(at))?.isOpen !== false) return new Date(at);
+    at = Math.floor(at / 900_000) * 900_000 + 900_000; // Every quarter of an hour
+  }
+  return from;
+}
+
+const LONGEST_SHIFT_MS = 14 * 3_600_000;
+
+/** When a working period that started now must end by itself: at closing time, or after 14 hours. */
+export function shiftEnd(raw: unknown, timezone: string, from: Date): Date {
+  const latest = from.getTime() + LONGEST_SHIFT_MS;
+  const parsed = weeklyHoursSchema.safeParse(raw);
+  if (parsed.success) {
+    for (const start of [startOfDay(timezone, from), startOfDay(timezone, new Date(from.getTime() + 24 * 3_600_000))]) {
+      const day = parsed.data[localNow(timezone, new Date(start.getTime() + 12 * 3_600_000)).day];
+      if (!day) continue;
+      const [h, m] = day.close.split(':').map(Number) as [number, number];
+      const close = start.getTime() + (h * 60 + m) * 60_000;
+      if (close > from.getTime()) return new Date(Math.min(close, latest));
+    }
+  }
+  return new Date(latest);
+}

@@ -1,33 +1,41 @@
 import { FileSpreadsheet } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Dialog, ErrorNote, Form } from '../components/ui';
-import { api, messageOf } from '../lib/api';
-import { formatRupees } from '../lib/format';
-import { readProductFile, SAMPLE_CSV, type ImportResult } from '../lib/importProducts';
+import { api, messageOf, type ImportAnswer } from '../lib/api';
+import { readTable, type ImportResult } from '../lib/importProducts';
 
 const BATCH = 1000; // The server takes this many at a time.
 
-export function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: () => Promise<void> }) {
-  const [result, setResult] = useState<ImportResult | null>(null);
+export interface FileKind<T> {
+  title: string; what: string; help: string; sample: string; sampleName: string; path: string; batch?: number; note: string;
+  read: (table: unknown[][]) => ImportResult<T>;
+  columns: Array<[label: string, show: (row: T) => ReactNode]>;
+}
+
+/** Adds many things from one Excel or CSV file: first a check, then saving. */
+export function ImportDialog<T>({ kind, onClose, onDone }: { kind: FileKind<T>; onClose: () => void; onDone: () => Promise<void> }) {
+  const [result, setResult] = useState<ImportResult<T> | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<{ added: number; updated: number } | null>(null);
+  const [saved, setSaved] = useState<ImportAnswer | null>(null);
 
   const choose = async (file: File | undefined) => {
     if (!file) return;
     setError(null);
     setResult(null);
     try {
-      setResult(await readProductFile(file));
+      setResult(kind.read(await readTable(file)));
     } catch (err) {
       setError(messageOf(err));
     }
   };
   const save = async () => {
-    const total = { added: 0, updated: 0 };
-    for (let i = 0; i < result!.rows.length; i += BATCH) {
-      const part = await api<typeof total>('POST', '/shop/products/import', { body: { rows: result!.rows.slice(i, i + BATCH) } });
+    const total: ImportAnswer = { added: 0, updated: 0, problems: [] };
+    const size = kind.batch ?? BATCH;
+    for (let i = 0; i < result!.rows.length; i += size) {
+      const part = await api<ImportAnswer>('POST', kind.path, { body: { rows: result!.rows.slice(i, i + size) } });
       total.added += part.added;
       total.updated += part.updated;
+      total.problems.push(...part.problems);
     }
     setSaved(total);
     await onDone();
@@ -35,18 +43,19 @@ export function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone:
 
   if (saved) {
     return (
-      <Dialog title="Products saved" onClose={onClose}>
+      <Dialog title="Saved" onClose={onClose}>
         <p>{saved.added} added, {saved.updated} updated.</p>
+        {saved.problems.length > 0 && <div className="note"><ul>{saved.problems.slice(0, 8).map((p) => <li key={p}>{p}</li>)}</ul>{saved.problems.length > 8 && <p>And {saved.problems.length - 8} more.</p>}</div>}
         <div className="dialog-foot"><button className="btn primary" onClick={onClose}>Done</button></div>
       </Dialog>
     );
   }
   return (
-    <Dialog title="Add products from Excel" onClose={onClose}>
+    <Dialog title={kind.title} onClose={onClose}>
       {!result?.rows.length && (
         <>
-          <p>Use an Excel (.xlsx) or CSV file. The first row needs the column names. Name and Price are a must. Category, Other names, Details and In stock are optional.</p>
-          <p><a href={`data:text/csv;charset=utf-8,${encodeURIComponent(SAMPLE_CSV)}`} download="dhwani-products-sample.csv">Download a sample file</a></p>
+          <p>Use an Excel (.xlsx) or CSV file. The first row needs the column names. {kind.help}</p>
+          <p><a href={`data:text/csv;charset=utf-8,${encodeURIComponent(kind.sample)}`} download={kind.sampleName}>Download a sample file</a></p>
           <label className="file-drop">
             <FileSpreadsheet size={30} strokeWidth={1.4} />
             <strong>Choose a file</strong>
@@ -64,14 +73,14 @@ export function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone:
         </div>
       )}
       {result && result.rows.length > 0 && (
-        <Form action={`Save ${result.rows.length} products`} busyText="Saving" onSubmit={save} extra={<button type="button" className="btn" onClick={() => setResult(null)}>Choose another file</button>}>
-          <div className="preview" tabIndex={0} aria-label="Products in the file">
+        <Form action={`Save ${result.rows.length} ${kind.what}`} busyText="Saving" onSubmit={save} extra={<button type="button" className="btn" onClick={() => setResult(null)}>Choose another file</button>}>
+          <div className="preview" tabIndex={0} aria-label="Rows in the file">
             <table>
-              <thead><tr><th>Name</th><th>Price</th><th>Category</th><th>Stock</th></tr></thead>
-              <tbody>{result.rows.slice(0, 100).map((r, i) => <tr key={i}><td>{r.name}</td><td className="num">{formatRupees(r.priceInr)}</td><td>{r.category}</td><td>{r.inStock ? 'Yes' : 'No'}</td></tr>)}</tbody>
+              <thead><tr>{kind.columns.map(([label]) => <th key={label}>{label}</th>)}</tr></thead>
+              <tbody>{result.rows.slice(0, 100).map((r, i) => <tr key={i}>{kind.columns.map(([label, show]) => <td key={label}>{show(r)}</td>)}</tr>)}</tbody>
             </table>
           </div>
-          <p className="small muted">{result.rows.length > 100 && 'Showing the first 100. '}If a product with the same name is already there, it is updated.</p>
+          <p className="small muted">{result.rows.length > 100 && 'Showing the first 100. '}{kind.note}</p>
         </Form>
       )}
     </Dialog>

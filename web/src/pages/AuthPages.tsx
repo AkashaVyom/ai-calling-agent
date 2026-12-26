@@ -1,10 +1,7 @@
-import { Phone } from 'lucide-react';
 import { useState } from 'react';
-import { Eclipse } from '../components/Eclipse';
 import { Brand, Field, Form, ThemeButton } from '../components/ui';
 import { api, setToken } from '../lib/api';
 import { useTitle } from '../lib/hooks';
-import { Link } from '../lib/router';
 
 function AuthFrame({ children }: { children: React.ReactNode }) {
   return (
@@ -61,24 +58,5 @@ export function FirstPasswordPage({ onChanged }: { onChanged: () => Promise<void
       <div><h1>Choose your password</h1><p className="muted" style={{ marginTop: 8 }}>The password you were given works only once.</p></div>
       <PasswordForm onChanged={onChanged} />
     </AuthFrame>
-  );
-}
-
-export function LandingPage() {
-  useTitle('Calls for your shop');
-  return (
-    <div className="landing">
-      <header className="topbar narrow"><div className="topbar-in"><Brand /><span className="grow" /><Link to="/login" className="btn primary compact">Log in</Link></div></header>
-      <main className="hero">
-        <div>
-          <p className="hero-name">Dhwani <span lang="te">ధ్వని</span></p>
-          <h1><span>Never Miss</span><span>a Customer</span><span className="accent">Call.</span></h1>
-          <p>Customers call your shop straight from your website. Your team and an AI assistant help them in Telugu, Hindi or English, and orders and messages are saved for you.</p>
-          <div className="row"><Link to="/login" className="btn primary">Log in to your shop</Link><Link to="/call/demo-shop" className="btn"><Phone size={18} strokeWidth={1.7} />Try the demo shop</Link></div>
-        </div>
-        <Eclipse />
-      </main>
-      <footer className="foot">Dhwani is made by <a href="https://akashavyomlabs.vercel.app/">AkashaVyom Labs</a>. © {new Date().getFullYear()}</footer>
-    </div>
   );
 }

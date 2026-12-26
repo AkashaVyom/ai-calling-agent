@@ -1,11 +1,28 @@
-import { FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Boxes, FileSpreadsheet, Images, Pencil, Plus, QrCode, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Confirm, Dialog, Empty, ErrorNote, Field, Form, Loading } from '../components/ui';
 import { api, messageOf, type Answer, type Product } from '../lib/api';
 import { formatRupees } from '../lib/format';
 import { useData, useTitle } from '../lib/hooks';
-import { useLive } from '../staff/StaffLive';
-import { ImportDialog } from './ImportDialog';
+import { readAnswers, readProducts, SAMPLE_ANSWERS, SAMPLE_CSV, type AnswerRow, type ProductRow } from '../lib/importProducts';
+import { PhotoEditor } from '../components/Photos';
+import { photoUrl } from '../lib/photos';
+import { ShareCall } from '../components/ShareCall';
+import { useLive, useShopChanges } from '../staff/StaffLive';
+import { ImportDialog, type FileKind } from './ImportDialog';
+import { StockDialog } from './StockDialog';
+
+const PRODUCT_FILE: FileKind<ProductRow> = {
+  title: 'Add products from Excel', what: 'products', path: '/shop/products/import', sample: SAMPLE_CSV, sampleName: 'nirva-products-sample.csv', read: readProducts,
+  help: 'Name and Price are a must. Category, Other names, Details and Stock are optional. Stock can be a number, or Yes or No.',
+  note: 'If a product with the same name is already there, it is updated.',
+  columns: [['Name', (r) => r.name], ['Price', (r) => formatRupees(r.priceInr)], ['Category', (r) => r.category], ['Stock', (r) => r.stock ?? (r.inStock ? 'Yes' : 'No')]],
+};
+const ANSWER_FILE: FileKind<AnswerRow> = {
+  title: 'Add answers from Excel', what: 'answers', path: '/shop/answers/import', batch: 500, sample: SAMPLE_ANSWERS, sampleName: 'nirva-answers-sample.csv', read: readAnswers,
+  help: 'Question and Answer are a must. Other words is optional.', note: 'If the same question is already there, its answer is updated.',
+  columns: [['Question', (r) => r.question], ['Answer', (r) => r.answer]],
+};
 
 const matches = (search: string, ...texts: string[]) => texts.join(' ').toLowerCase().includes(search.trim().toLowerCase());
 
@@ -21,14 +38,20 @@ function UseSwitch({ checked, onChange }: { checked: boolean; onChange: (value: 
   return <label className="check"><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /><span>The AI may tell customers about this</span></label>;
 }
 
-const NEW_PRODUCT = { name: '', aliases: '', category: '', priceInr: '', description: '', isActive: true, inStock: true };
+const NEW_PRODUCT = { name: '', aliases: '', category: '', priceInr: '', description: '', isActive: true, inStock: true, lowStockAt: 3, featured: false };
+type EditedProduct = Pick<Product, 'name' | 'aliases' | 'category' | 'description' | 'isActive' | 'inStock' | 'lowStockAt' | 'featured'> & { id?: string; priceInr: string; stock?: number | null };
 
 export function ProductsPage() {
   useTitle('Products');
-  const isAdmin = useLive().user.role === 'ADMIN';
+  const { user } = useLive();
+  const isAdmin = user.role === 'ADMIN';
   const { data, error, reload, setData } = useData<{ products: Product[] }>('/shop/products');
+  useShopChanges(['products'], reload);
+  const [photosOf, setPhotosOf] = useState<string | null>(null);
+  const [counting, setCounting] = useState<Product | null>(null);
+  const [sharing, setSharing] = useState<Product | null>(null);
   const [search, setSearch] = useState('');
-  const [editing, setEditing] = useState<(Omit<Product, 'id' | 'priceInr'> & { id?: string; priceInr: string }) | null>(null);
+  const [editing, setEditing] = useState<EditedProduct | null>(null);
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [importing, setImporting] = useState(false);
   const [stockError, setStockError] = useState<string | null>(null);
@@ -51,10 +74,12 @@ export function ProductsPage() {
   };
   const shown = data?.products.filter((p) => matches(search, p.name, p.aliases, p.category)) ?? [];
   const save = async () => {
-    const { id, ...body } = editing!;
-    await api(id ? 'PUT' : 'POST', `/shop/products${id ? `/${id}` : ''}`, { body });
+    const { id, name, aliases, category, description, isActive, inStock, lowStockAt, featured, priceInr } = editing!;
+    const body = { name, aliases, category, description, isActive, inStock, lowStockAt, featured, priceInr };
+    const saved = await api<{ product?: { id: string } }>(id ? 'PUT' : 'POST', `/shop/products${id ? `/${id}` : ''}`, { body });
     setEditing(null);
     await reload();
+    if (saved.product) setPhotosOf(saved.product.id); // A new product: its photos come next.
   };
   return (
     <>
@@ -68,13 +93,21 @@ export function ProductsPage() {
             <ul className="list">
               {shown.map((p) => (
                 <li key={p.id} className={`item product ${p.isActive ? '' : 'off'}`}>
+                  {p.photos[0] && <img className="thumb" src={photoUrl(p.photos[0], true)} alt="" loading="lazy" />}
                   <div className="grow">
                     <p className="item-title">{p.name}{!p.isActive && ' (hidden from AI)'}</p>
                     <p className="item-text">{[p.category, p.description].filter(Boolean).join('. ')}</p>
+                    {p.offers.map((o) => <p key={o.text} className="offer-text">{o.text}</p>)}
+                    {p.stock !== null && <p className="item-text"><strong className={p.free! <= p.lowStockAt ? 'low' : ''}>{p.free} free</strong>{p.held > 0 && `, ${p.held} kept for orders`}{p.oldCount && '. Please count again'}</p>}
                     {p.aliases && <p className="item-text">Also called: {p.aliases}</p>}
                   </div>
                   <strong className="num" style={{ whiteSpace: 'nowrap' }}>{formatRupees(p.priceInr)}</strong>
                   <button className={`stock ${p.inStock ? 'yes' : 'no'}`} role="switch" aria-checked={p.inStock} aria-label={`${p.name} in stock`} onClick={() => void changeStock(p)}>{p.inStock ? 'In stock' : 'Out of stock'}</button>
+                  <div className="item-actions">
+                    {isAdmin && <button className="icon-btn" aria-label={`Photos of ${p.name}`} title={`Photos, ${p.photos.length} of 5`} onClick={() => setPhotosOf(p.id)}><Images size={18} strokeWidth={1.6} /></button>}
+                    <button className="icon-btn" aria-label={`Count stock of ${p.name}`} title="Count stock" onClick={() => setCounting(p)}><Boxes size={18} strokeWidth={1.6} /></button>
+                    <button className="icon-btn" aria-label={`Call link of ${p.name}`} title="Call link" onClick={() => setSharing(p)}><QrCode size={18} strokeWidth={1.6} /></button>
+                  </div>
                   {isAdmin && <Actions name={p.name} onEdit={() => setEditing({ ...p, priceInr: String(p.priceInr) })} onDelete={() => setDeleting(p)} />}
                 </li>
               ))}
@@ -92,12 +125,17 @@ export function ProductsPage() {
               <Field label="Price in rupees">{(p) => <input {...p} required type="number" inputMode="numeric" min={0} step={1} value={editing.priceInr} onChange={(e) => setEditing({ ...editing, priceInr: e.target.value })} />}</Field>
             </div>
             <datalist id="categories">{[...new Set(data?.products.map((p) => p.category))].map((c) => <option key={c} value={c} />)}</datalist>
+            {editing.id && editing.stock != null && <Field label="Tell me when this many or fewer are left">{(p) => <input {...p} required type="number" inputMode="numeric" min={0} value={editing.lowStockAt} onChange={(e) => setEditing({ ...editing, lowStockAt: Number(e.target.value) })} />}</Field>}
             <Field label="Details (optional)">{(p) => <textarea {...p} maxLength={1000} value={editing.description} onChange={(e) => setEditing({ ...editing, description: e.target.value })} />}</Field>
             <UseSwitch checked={editing.isActive} onChange={(isActive) => setEditing({ ...editing, isActive })} />
+            <label className="check"><input type="checkbox" checked={editing.featured} onChange={(e) => setEditing({ ...editing, featured: e.target.checked })} /><span>Show this first in receipts and on the call page</span></label>
           </Form>
         </Dialog>
       )}
-      {importing && <ImportDialog onClose={() => setImporting(false)} onDone={reload} />}
+      {photosOf && data?.products.some((p) => p.id === photosOf) && <PhotoEditor key={photosOf} product={data.products.find((p) => p.id === photosOf)!} onClose={() => setPhotosOf(null)} onChanged={reload} />}
+      {counting && <StockDialog product={counting} isAdmin={isAdmin} onClose={() => setCounting(null)} onSaved={reload} />}
+      {sharing && <Dialog title={`Calls about ${sharing.name}`} onClose={() => setSharing(null)}><p>Put this on the product's own web page, or print the QR code beside the product. Your staff and the AI see which product the customer means.</p><ShareCall slug={user.shop!.slug} product={sharing} /></Dialog>}
+      {importing && <ImportDialog kind={PRODUCT_FILE} onClose={() => setImporting(false)} onDone={reload} />}
       {deleting && <Confirm title="Delete this product?" action="Delete product" onClose={() => setDeleting(null)} onConfirm={async () => { await api('DELETE', `/shop/products/${deleting.id}`); setDeleting(null); await reload(); }}>{deleting.name} will be removed, and the AI will stop mentioning it.</Confirm>}
     </>
   );
@@ -111,7 +149,13 @@ export function AnswersPage() {
   const { data, error, reload } = useData<{ answers: Answer[] }>('/shop/answers');
   const [editing, setEditing] = useState<(Omit<Answer, 'id'> & { id?: string }) | null>(null);
   const [deleting, setDeleting] = useState<Answer | null>(null);
-  const add = isAdmin && <button className="btn primary" onClick={() => setEditing(NEW_ANSWER)}><Plus size={18} />Add answer</button>;
+  const [importing, setImporting] = useState(false);
+  const add = isAdmin && (
+    <div className="row">
+      <button className="btn" onClick={() => setImporting(true)}><FileSpreadsheet size={18} strokeWidth={1.7} />Add from Excel</button>
+      <button className="btn primary" onClick={() => setEditing(NEW_ANSWER)}><Plus size={18} />Add answer</button>
+    </div>
+  );
   const save = async () => {
     const { id, ...body } = editing!;
     await api(id ? 'PUT' : 'POST', `/shop/answers${id ? `/${id}` : ''}`, { body });
@@ -143,6 +187,7 @@ export function AnswersPage() {
           </Form>
         </Dialog>
       )}
+      {importing && <ImportDialog kind={ANSWER_FILE} onClose={() => setImporting(false)} onDone={reload} />}
       {deleting && <Confirm title="Delete this answer?" action="Delete answer" onClose={() => setDeleting(null)} onConfirm={async () => { await api('DELETE', `/shop/answers/${deleting.id}`); setDeleting(null); await reload(); }}>The AI will stop using it.</Confirm>}
     </>
   );

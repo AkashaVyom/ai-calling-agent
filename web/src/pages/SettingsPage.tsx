@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { CopyButton, Field, Form, Loading } from '../components/ui';
+import { ShareCall } from '../components/ShareCall';
+import { Field, Form, Loading } from '../components/ui';
 import { api, type Day, type ShopSettings, type WeeklyHours } from '../lib/api';
 import { useData, useTitle } from '../lib/hooks';
 import { useLive } from '../staff/StaffLive';
+import { AlertSettings, AttendanceSettings } from './WorkSettings';
 import { TunePicker } from './TunePicker';
 
 const DAYS: Array<[Day, string]> = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
@@ -15,21 +17,20 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
   const { data, error, reload } = useData<{ shop: ShopSettings }>('/shop/settings');
   const [form, setForm] = useState<ShopSettings | null>(null);
   const [saved, setSaved] = useState(false);
-  useEffect(() => { if (data) setForm({ ...data.shop, weeklyHours: data.shop.weeklyHours ?? EVERY_DAY }); }, [data]);
+  // Only the first load fills the form. Later loads, for example after connecting Telegram, must not remove what was typed.
+  useEffect(() => { if (data) setForm((old) => old ?? { ...data.shop, weeklyHours: data.shop.weeklyHours ?? EVERY_DAY }); }, [data]);
   if (!data || !form) return <Loading error={error} retry={() => void reload()} />;
 
   const hours = form.weeklyHours!;
   const set = (change: Partial<ShopSettings>) => { setForm({ ...form, ...change }); setSaved(false); };
   const setDay = (day: Day, value: WeeklyHours[Day]) => set({ weeklyHours: { ...hours, [day]: value } });
-  const link = `${window.location.origin}/call/${form.slug}`;
-  const button = `<a href="${link}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#2563EB;color:#fff;font:600 16px sans-serif;text-decoration:none">Call us</a>`;
 
   return (
     <>
       <div className="page-head"><div><h1>Settings</h1><p>{isAdmin ? 'Customers and the AI see these details.' : 'Only your shop admin can change these.'}</p></div></div>
       <Form action={saved ? 'Saved' : 'Save settings'} busyText="Saving" onSubmit={async () => {
         if (!isAdmin) throw new Error('Only the shop admin can change settings.');
-        await api('PUT', '/shop/settings', { body: { name: form.name, phone: form.phone, description: form.description ?? '', weeklyHours: hours, aiEnabled: form.aiEnabled, ringSeconds: form.ringSeconds, keepDays: form.keepDays, ringTune: form.ringTune, callerTune: form.callerTune, recordCalls: form.recordCalls } });
+        await api('PUT', '/shop/settings', { body: { name: form.name, phone: form.phone, description: form.description ?? '', weeklyHours: hours, aiEnabled: form.aiEnabled, ringSeconds: form.ringSeconds, keepDays: form.keepDays, ringTune: form.ringTune, callerTune: form.callerTune, recordCalls: form.recordCalls, alertEmails: form.alertEmails, alertAllCalls: form.alertAllCalls, radiusM: form.radiusM, bulkQuantity: form.bulkQuantity, bulkTotalInr: form.bulkTotalInr, ticketHours: form.ticketHours, showMore: form.showMore } });
         setSaved(true);
         onSaved();
       }}>
@@ -79,13 +80,32 @@ export function SettingsPage({ onSaved }: { onSaved: () => void }) {
           )}</Field>
           <p className="small muted">Your shop can take {form.maxDailyCalls} calls a day. Ask AkashaVyom Labs if you need more.</p>
         </fieldset>
+        <fieldset disabled={!isAdmin} className="section stack">
+          <h2>Alerts</h2>
+          <Field label="Send alerts to these emails" hint="New orders, missed calls, messages and tickets. Up to 3 addresses, with commas between them. Leave empty for no emails.">{(p) => <input {...p} maxLength={400} value={form.alertEmails} onChange={(e) => set({ alertEmails: e.target.value })} />}</Field>
+          <label className="check"><input type="checkbox" checked={form.alertAllCalls} onChange={(e) => set({ alertAllCalls: e.target.checked })} /><span><strong>Tell me about every call</strong><br /><span className="muted small">If this is off, you get alerts only when someone must do something.</span></span></label>
+          <div className="two">
+            <Field label="Bulk order from this many pieces" hint="Alerts you at once, even during the call. Leave empty to switch it off.">{(p) => <input {...p} type="number" inputMode="numeric" min={2} step={1} value={form.bulkQuantity ?? ''} onChange={(e) => set({ bulkQuantity: e.target.value === '' ? null : Number(e.target.value) })} />}</Field>
+            <Field label="Or from this total in rupees">{(p) => <input {...p} type="number" inputMode="numeric" min={1} step={1} value={form.bulkTotalInr ?? ''} onChange={(e) => set({ bulkTotalInr: e.target.value === '' ? null : Number(e.target.value) })} />}</Field>
+          </div>
+          <Field label="Solve tickets within" hint="After this time you get a reminder while the shop is open.">{(p) => (
+            <select {...p} value={form.ticketHours} onChange={(e) => set({ ticketHours: Number(e.target.value) })}>
+              {[...new Set([4, 8, 24, 48, 72, 168, form.ticketHours])].sort((a, b) => a - b).map((h) => <option key={h} value={h}>{h < 24 ? `${h} hours` : h === 24 ? '1 day' : `${h / 24} days`}</option>)}
+            </select>
+          )}</Field>
+        </fieldset>
+        <fieldset disabled={!isAdmin} className="section stack">
+          <h2>Receipts and order emails</h2>
+          <label className="check"><input type="checkbox" checked={form.showMore} onChange={(e) => set({ showMore: e.target.checked })} /><span><strong>Show 3 more products of my shop</strong><br /><span className="muted small">At the end of the PDF and the email. Customers can tap one to call you about it. In Products you can choose which come first.</span></span></label>
+        </fieldset>
         <TunePicker disabled={!isAdmin} ringTune={form.ringTune} callerTune={form.callerTune} onChange={set} />
       </Form>
+      {isAdmin && <AlertSettings group={data.shop.telegramChatName} onChange={reload} />}
+      {isAdmin && <AttendanceSettings shop={data.shop} onChange={async () => { await reload(); onSaved(); }} />}
       <section className="section">
         <h2>Put “Call us” on your website</h2>
-        <p className="muted" style={{ marginBottom: 14 }}>Paste this where you want the button. You can also share the link by itself.</p>
-        <code className="code">{button}</code>
-        <div className="row" style={{ marginTop: 14 }}><CopyButton text={button} label="Copy button code" /><CopyButton text={link} label="Copy link" /></div>
+        <p className="muted" style={{ marginBottom: 14 }}>Paste this where you want the button, or print the QR code. For one product, use the QR button in Products.</p>
+        <ShareCall slug={form.slug} />
       </section>
     </>
   );

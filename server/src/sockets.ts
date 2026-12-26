@@ -3,12 +3,14 @@ import { viewOf } from './engine.js';
 import { customerCallKey, safeEqual } from './auth.js';
 import { prisma, withDbRetry } from './db.js';
 import type { Live } from './live.js';
+import type { EmailChecks } from './emailCheck.js';
+import { AppError } from './errors.js';
 import { showOrderToCustomer } from './orders.js';
 import { loadUserFromToken, type CurrentUser } from './middleware.js';
 
 type Reply = (data: { ok: boolean; error?: string }) => void;
 
-export function registerSockets(live: Live, engine: CallEngine): void {
+export function registerSockets(live: Live, engine: CallEngine, emails: EmailChecks): void {
   live.io.use(async (socket, next) => {
     try {
       const auth = socket.handshake.auth as { role?: unknown; token?: unknown; callId?: unknown; key?: unknown };
@@ -44,7 +46,7 @@ export function registerSockets(live: Live, engine: CallEngine): void {
         .then((call) => {
           if (!call) return undefined;
           socket.emit('call:state', viewOf(call));
-          return showOrderToCustomer(live, callId);
+          return showOrderToCustomer(live, callId).then(() => emails.show(callId));
         })
         .catch(fail);
       socket.on('disconnect', () => {
@@ -64,8 +66,8 @@ export function registerSockets(live: Live, engine: CallEngine): void {
         .setOnline(user.id, shopId, online === true)
         .then(() => reply?.({ ok: true }))
         .catch((err) => {
-          fail(err);
-          reply?.({ ok: false, error: 'Could not change your status. Please try again.' });
+          if (!(err instanceof AppError)) fail(err);
+          reply?.({ ok: false, error: err instanceof AppError ? err.message : 'Could not change your status. Please try again.' });
         });
     });
     socket.on('disconnect', () => {
